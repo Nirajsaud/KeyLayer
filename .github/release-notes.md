@@ -10,37 +10,42 @@
 run it. Click **More info**, then **Run anyway**. KeyLayer is open source and sends nothing anywhere; see the
 [README](https://github.com/Nirajsaud/KeyLayer#privacy) for what it does with your key presses.
 
-## What's new in 1.2.3
+## What's new in 1.3.0
 
-A setup that feels like KeyLayer:
+Your mouse joins in:
 
-- **New look:** KeyLayer artwork and a friendlier welcome ("Let's give your keys new superpowers").
-- **Pick your KeyLayer Fn key while installing:** Caps Lock, Right Ctrl, Right Alt, the Menu key, or decide later.
-  KeyLayer opens ready to go, and the last page tells you how to make your first shortcut.
-- **A friendly goodbye when uninstalling:** keep your shortcuts for next time, or delete them, plus a link to say what
-  didn't work.
+- **Mouse buttons:** the middle button (wheel click), the back and forward side buttons and tilting the wheel left or
+  right can run shortcuts: on their own, with Ctrl / Shift / Alt / Win, or with your KeyLayer Fn key. Left and right
+  click are left alone.
+- **Shortcuts for one mouse:** each mouse shortcut works with every mouse or just one, so the same side button can do
+  different things on two mice.
+- **KeyLayer Fn combinations for one keyboard:** Caps Lock + A can open YouTube on your laptop and do something else
+  on your external keyboard.
+- **Keyboards & mice page:** your mice are listed next to your keyboards, and you can rename them.
+- **Mice with more buttons:** Windows only knows five mouse buttons. Extra buttons reach it as keys, which KeyLayer
+  catches like any key. A button that sends nothing can be given F13 to F24 in the mouse's own app. Settings › Help
+  explains how.
+- Still light: KeyLayer only watches the mouse while a shortcut uses a mouse button.
 
-Updating: run the new `KeyLayer-Setup.exe`. Your shortcuts are kept, and if you already have a KeyLayer Fn key you
-won't be asked again.
+Updating: run the new `KeyLayer-Setup.exe`. Your shortcuts are kept.
 
-### Also recently (1.2.2)
+### Also recently (1.2.3)
 
-- Your keyboard's own Fn key never reaches Windows, so Fn + H arrives as just H. KeyLayer now explains this on first
-  start, asks "Did you hold Fn?" when you capture a plain key, and offers a **KeyLayer Fn key** in one click.
-- Trying a second copy of KeyLayer (like the portable zip) no longer takes over *Start with Windows* from your
-  installed copy.
+- A setup with KeyLayer's own look, where you can pick your KeyLayer Fn key while installing, and a friendly goodbye
+  when uninstalling that asks whether to keep your shortcuts.
 
 ## What KeyLayer does
 
-Custom shortcuts for every keyboard on your PC, including the Fn keys.
+Custom shortcuts for every keyboard and mouse on your PC, including the Fn keys.
 
 - Remap Fn and media keys (Mail, Calculator, Browser Home …) that Windows ignores, or any key or combination
 - Different shortcuts per keyboard (laptop and external), and a KeyLayer Fn key (Caps Lock, Right Ctrl …)
+- Mouse buttons: the middle and side buttons and the tilt wheel, on every mouse or just one
 - Actions: open apps, files and websites · press a key combination · act as another key while held · type text
   (typed, key by key, or pasted) · media, volume and brightness · window and desktop controls · run a command
 - Repeat while held, a clash check that warns about shortcuts Windows and apps already use, and lists of apps
   (store apps included) where shortcuts stay off
-- Test keys page that shows what every key sends and from which keyboard
+- Test keys page that shows what every key and mouse button sends, and from which keyboard or mouse
 - About 1 MB of memory while it sits in the tray
 
 See the [README](https://github.com/Nirajsaud/KeyLayer#readme) for everything it does and its known limitations.
