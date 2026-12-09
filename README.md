@@ -1,4 +1,9 @@
-# KeyLayer
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-horizontal-dark.svg">
+    <img src="assets/logo-horizontal.svg" alt="KeyLayer" height="72">
+  </picture>
+</h1>
 
 Custom shortcuts for every keyboard on your Windows PC, including the Fn keys that never seemed to do anything.
 

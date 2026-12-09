@@ -10,6 +10,11 @@
 run it. Click **More info**, then **Run anyway**. KeyLayer is open source and sends nothing anywhere; see the
 [README](https://github.com/Nirajsaud/KeyLayer#privacy) for what it does with your key presses.
 
+## What's new in 1.3.1
+
+- **A logo of its own:** KeyLayer has a new logo, a Fn key in front of a mouse, for the two things it works with. You'll see
+  it on the app, in the tray, in the taskbar and in the installer.
+
 ## What's new in 1.3.0
 
 Your mouse joins in:

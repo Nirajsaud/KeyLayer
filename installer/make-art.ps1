@@ -25,13 +25,10 @@ function Graphics($bmp) {
     $g
 }
 
-# The logo, cropped around the mark, inside a rounded square.
-function DrawLogo($g, [float]$x, [float]$y, [float]$size, [int]$crop) {
-    $src = New-Object System.Drawing.Rectangle((518 - $crop / 2), (499 - $crop / 2), $crop, $crop)
+# The logo, already a rounded square, with a faint edge.
+function DrawLogo($g, [float]$x, [float]$y, [float]$size) {
     $path = RoundRect $x $y $size $size ($size * 0.22)
-    $state = $g.Save(); $g.SetClip($path)
-    $g.DrawImage($mark, (New-Object System.Drawing.RectangleF($x, $y, $size, $size)), $src, 'Pixel')
-    $g.Restore($state)
+    $g.DrawImage($mark, (New-Object System.Drawing.RectangleF($x, $y, $size, $size)))
     $pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(60, 255, 255, 255)), ([Math]::Max(1, $size / 64))
     $g.DrawPath($pen, $path)
 }
@@ -90,7 +87,7 @@ function Wizard([int]$w, [int]$h) {
         $glow = RoundRect ($lx - $i * 3 * $s) ($ly - $i * 3 * $s) ($size + $i * 6 * $s) ($size + $i * 6 * $s) ($size * 0.3)
         $g.FillPath((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(10, $accent))), $glow)
     }
-    DrawLogo $g $lx $ly $size 760
+    DrawLogo $g $lx $ly $size
     $title = New-Object System.Drawing.Font 'Segoe UI Semibold', (19 * $s), ([System.Drawing.GraphicsUnit]::Pixel)
     $g.DrawString('KeyLayer', $title, [System.Drawing.Brushes]::White, (New-Object System.Drawing.RectangleF(0, (108 * $s), $w, (28 * $s))), $fmt)
     $tag = New-Object System.Drawing.Font 'Segoe UI', (9.5 * $s), ([System.Drawing.GraphicsUnit]::Pixel)
@@ -105,7 +102,7 @@ function Small([int]$w, [int]$h) {
     $g = Graphics $bmp
     $g.Clear([System.Drawing.Color]::White)
     $size = [Math]::Min($w, $h) * 0.86
-    DrawLogo $g (($w - $size) / 2) (($h - $size) / 2) $size 680
+    DrawLogo $g (($w - $size) / 2) (($h - $size) / 2) $size
     $g.Dispose()
     $bmp
 }
@@ -118,7 +115,7 @@ foreach ($z in $smallSizes) { $b = Small $z[0] $z[1]; SaveBmp $b "small-$($z[0])
 # Logo for the goodbye window when uninstalling (installed next to KeyLayer.exe so the uninstaller can show it)
 $b = New-Object System.Drawing.Bitmap 128, 128
 # on the light grey of the goodbye window, so no square shows around the rounded logo
-$g = Graphics $b; $g.Clear([System.Drawing.Color]::FromArgb(240, 240, 240)); DrawLogo $g 4 4 120 680; $g.Dispose()
+$g = Graphics $b; $g.Clear([System.Drawing.Color]::FromArgb(240, 240, 240)); DrawLogo $g 4 4 120; $g.Dispose()
 SaveBmp $b 'goodbye-logo.bmp'; $b.Dispose()
 $mark.Dispose()
 "artwork written to $Out"
