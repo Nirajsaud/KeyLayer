@@ -17,6 +17,7 @@ $tests = [ordered]@{
     'Shortcuts off in chosen apps (no app list)'             = { & "$PSScriptRoot\test-app-exclusions.ps1" -Exe $Exe -Dir $work -NoGlobal }
     'Shortcuts while the editor is open'                     = { & "$PSScriptRoot\test-editor.ps1" -Exe $Exe -Dir $work -Drive $drive }
     'KeyLayer Fn key and one-keyboard shortcuts'             = { & "$PSScriptRoot\test-fn-and-keyboards.ps1" -Exe $Exe -Dir $work }
+    'Mouse buttons'                                          = { & "$PSScriptRoot\test-mouse.ps1" -Exe $Exe -Dir $work -Drive $drive }
 }
 
 $failed = 0

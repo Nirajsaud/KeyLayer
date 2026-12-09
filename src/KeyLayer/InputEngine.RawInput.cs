@@ -6,7 +6,7 @@ using Microsoft.Win32;
 
 namespace KeyLayer;
 
-// Raw input: which keyboard a key came from, and keys while one of KeyLayer's own windows is active.
+// Raw input: which keyboard a key (or mouse a button) came from, and keys while one of KeyLayer's own windows is active.
 internal sealed unsafe partial class InputEngine
 {
     // ------------------------------------------------------------------ raw input
@@ -51,6 +51,14 @@ internal sealed unsafe partial class InputEngine
             uint extra = *(uint*)(body + 12);
             if (extra == (uint)InputSender.Marker) return; // our own keystrokes
             OnRawKey(header.hDevice, SideSpecificVk(vkey, makeCode, flags), (flags & Native.RI_KEY_BREAK) == 0);
+        }
+        else if (header.dwType == Native.RIM_TYPEMOUSE)
+        {
+            // RAWMOUSE: button flags at 4, wheel amount at 6, extra information at 20. Moves have no button flags.
+            ushort buttons = *(ushort*)(body + 4);
+            short amount = *(short*)(body + 6);
+            uint extra = *(uint*)(body + 20);
+            if (buttons != 0 && extra != (uint)InputSender.Marker) OnRawMouseButtons(header.hDevice, buttons, amount);
         }
         else if (header.dwType == Native.RIM_TYPEHID)
         {

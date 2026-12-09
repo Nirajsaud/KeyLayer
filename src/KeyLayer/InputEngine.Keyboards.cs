@@ -6,7 +6,7 @@ using Microsoft.Win32;
 
 namespace KeyLayer;
 
-// Finding keyboards: devices, the built-in keyboard, receivers, and which one was typed on.
+// Finding keyboards and mice: devices, the built-in keyboard, receivers, and which one was typed on.
 internal sealed unsafe partial class InputEngine
 {
     // ------------------------------------------------------------------ devices
@@ -69,9 +69,30 @@ internal sealed unsafe partial class InputEngine
             .. (builtInPresent ? new[] { KeyboardInfo.BuiltIn } : Array.Empty<KeyboardInfo>()),
             .. external.Where(k => k.IsReceiver),
         ];
-        if (next.SequenceEqual(Keyboards)) return;
+        IReadOnlyList<KeyboardInfo> nextMice = [.. mice.Values.OrderBy(m => m.Product)];
+        if (next.SequenceEqual(Keyboards) && nextMice.SequenceEqual(Mice)) return;
         Keyboards = next;
+        Mice = nextMice;
         ui.Post(_ => KeyboardsChanged?.Invoke(), null);
+    }
+
+    /// <summary>The external mouse behind a raw input handle, or null (a built-in touchpad, or a program).</summary>
+    KeyboardInfo? MouseFor(nint handle)
+    {
+        if (handle == 0) return null;
+        if (mouseHandles.TryGetValue(handle, out var known)) return known;
+
+        KeyboardInfo? mouse = null;
+        string path = RawDevices.Name(handle);
+        if (path.Length > 0 && RawDevices.KeyboardIdentity(path) is { External: true } identity
+            && !mice.TryGetValue(identity.Id, out mouse))
+        {
+            mouse = new KeyboardInfo(identity.Id, RawDevices.Product(path), identity.Connection, true, Mouse: true);
+            mice[identity.Id] = mouse;
+            mouseIds.Add(identity.Id);
+        }
+        mouseHandles[handle] = mouse;
+        return mouse;
     }
 
     void RefreshDevices()
@@ -85,9 +106,9 @@ internal sealed unsafe partial class InputEngine
         }
 
         mouseIds.Clear();
-        foreach (var d in list.Where(d => d.dwType == Native.RIM_TYPEMOUSE))
-            if (RawDevices.KeyboardIdentity(RawDevices.Name(d.hDevice)) is { External: true } mouse)
-                mouseIds.Add(mouse.Id);
+        mice.Clear();
+        mouseHandles.Clear();
+        foreach (var d in list.Where(d => d.dwType == Native.RIM_TYPEMOUSE)) MouseFor(d.hDevice);
 
         keyboardHandles.Clear(); // handles can be reused after a device is unplugged
         externalKeyboards.Clear();

@@ -11,6 +11,13 @@ internal sealed unsafe partial class InputEngine
 {
     void Observe(in Native.KBDLLHOOKSTRUCT k, Trigger trigger)
     {
+        if (KeyNames.IsMouseButton((int)k.vkCode))
+        {
+            // A button's mouse is already known when it goes down (see InputEngine.Mouse.cs), so show it straight away.
+            Raise(new ObservedInput(DateTime.Now, "Mouse", trigger.Signal, trigger.Description, trigger.KeyboardName ?? "Mouse", trigger));
+            return;
+        }
+
         bool extended = (k.flags & Native.LLKHF_EXTENDED) != 0;
         var row = new PendingObservation(KeyNames.Normalize((int)k.vkCode), Environment.TickCount, DateTime.Now,
             $"Key code 0x{k.vkCode:X2}  (scan {k.scanCode:X2}{(extended ? ", ext" : "")})", trigger);

@@ -55,6 +55,18 @@ internal static class ClashCheck
 
         if ((mods & KeyNames.Fn) != 0)
             return new(ClashLevel.Safe, NoClash, "Apps don't use your KeyLayer Fn key in their shortcuts, so this can't take over any of them.");
+        if (vk == 0x04)
+            return new(ClashLevel.MightClash, "Might clash",
+                "Apps use the middle button to open links in a new tab, close tabs and scroll. Your shortcut takes it over in every app.");
+        if (KeyNames.IsTilt(vk) && mods == 0)
+            return new(ClashLevel.MightClash, "Might clash",
+                "Apps scroll sideways when the wheel tilts, and a touchpad's sideways scroll sends the same thing. " +
+                "Your shortcut takes it over in every app. Pick one mouse to leave the touchpad alone.");
+        if (KeyNames.IsMouseButton(vk))
+            return mods == 0
+                ? new(ClashLevel.MightClash, "Might clash",
+                    $"Browsers and File Explorer use {key} to go {(vk == 0x05 ? "back" : "forward")}. Your shortcut takes it over in every app.")
+                : new(ClashLevel.Safe, "Unlikely to clash", $"Hardly any app uses {combo}, so this is unlikely to clash.");
         if (vk is >= 0x7C and <= 0x87)
             return new(ClashLevel.Safe, NoClash, "Hardly any app uses F13 to F24, so this is very unlikely to clash.");
         if (KeyNames.IsSpecialKey(vk))

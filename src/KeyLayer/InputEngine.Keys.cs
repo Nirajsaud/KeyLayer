@@ -16,6 +16,8 @@ internal sealed unsafe partial class InputEngine
         hook = Native.SetWindowsHookEx(Native.WH_KEYBOARD_LL, hookProc!, Native.GetModuleHandle(null), 0);
         lastHookInstallTick = Environment.TickCount;
         hookInstalls++;
+        // Windows drops both hooks of a thread that answered too slowly, and only the keyboard one can be noticed.
+        if (mouseHook != 0) InstallMouseHook();
     }
 
     // After sleep or unlocking, put the hook back to be safe (these run on a system thread).
@@ -52,8 +54,11 @@ internal sealed unsafe partial class InputEngine
         return Native.CallNextHookEx(hook, nCode, wParam, lParam);
     }
 
-    /// <summary>Returns true to swallow the key-down.</summary>
-    bool OnKeyDown(in Native.KBDLLHOOKSTRUCT k)
+    /// <summary>
+    /// Returns true to swallow the key-down. A mouse button comes with its mouse when Windows named it, or with where
+    /// it came from (<paramref name="from"/>) when it isn't a mouse of its own.
+    /// </summary>
+    bool OnKeyDown(in Native.KBDLLHOOKSTRUCT k, KeyboardInfo? mouse = null, string? from = null)
     {
         int vk = (int)k.vkCode;
         int fnVk = CustomFnVk;
@@ -82,9 +87,11 @@ internal sealed unsafe partial class InputEngine
             return swallow;
         }
 
-        int mods = CurrentModifiers(fnHeld ? fnVk : 0) & ~KeyNames.ModFlag(vk);
+        // While a KeyLayer window is in front only raw input sees the Fn key (mouse buttons still come through here).
+        bool fn = fnHeld || appInForeground && rawFnHeld;
+        int mods = CurrentModifiers(fn ? fnVk : 0) & ~KeyNames.ModFlag(vk);
         bool winOrAltDown = (CurrentModifiers(0) & (KeyNames.Alt | KeyNames.Win)) != 0;
-        if (fnHeld && !KeyNames.IsModifier(vk))
+        if (fn && !KeyNames.IsModifier(vk))
         {
             mods |= KeyNames.Fn;
             fnUsed = true;
@@ -95,6 +102,15 @@ internal sealed unsafe partial class InputEngine
         {
             trigger.Keyboard = media.Keyboard;
             trigger.KeyboardName = media.Name;
+        }
+        if (mouse is not null)
+        {
+            trigger.Keyboard = mouse.Id;
+            trigger.KeyboardName = NameOf(mouse);
+        }
+        else if (from is not null)
+        {
+            trigger.KeyboardName = from;
         }
 
         if (MonitorEnabled) Observe(k, trigger);
@@ -114,7 +130,8 @@ internal sealed unsafe partial class InputEngine
                 cap.Key ??= trigger;
                 ArmCapture();
                 action = KeyAction.Block;
-                release = KeyRelease.Pass; // its release tells us which keyboard it came from
+                // A key's release tells us which keyboard it came from. A mouse button's is swallowed with it.
+                if (!KeyNames.IsMouseButton(vk)) release = KeyRelease.Pass;
             }
         }
         else

@@ -8,8 +8,11 @@ namespace KeyLayer;
 
 internal sealed record ObservedInput(DateTime Time, string Source, string Signal, string Meaning, string Device, Trigger Trigger);
 
-/// <summary>A keyboard Windows knows about. <see cref="Product"/> is what the device calls itself.</summary>
-internal sealed record KeyboardInfo(string Id, string Product, string Connection, bool External)
+/// <summary>
+/// A keyboard (or, with <see cref="Mouse"/>, a mouse) Windows knows about. <see cref="Product"/> is what the device
+/// calls itself. A mouse and the keys its receiver sends share one ID.
+/// </summary>
+internal sealed record KeyboardInfo(string Id, string Product, string Connection, bool External, bool Mouse = false)
 {
     /// <summary>Everything built into the PC (laptop keyboard, its hotkey devices) counts as one keyboard.</summary>
     public static readonly KeyboardInfo BuiltIn = new(RawDevices.BuiltInId, "", "Built-in", false);
@@ -18,9 +21,11 @@ internal sealed record KeyboardInfo(string Id, string Product, string Connection
 }
 
 /// <summary>
-/// Runs a dedicated input thread with a low-level keyboard hook (catches keys and can swallow them) and raw input
-/// listeners (say which keyboard sent a key, and catch media/vendor signals Windows ignores). Matches what arrives
-/// against the shortcut table and fires actions. Keeping this off the UI thread means a busy window never lags typing.
+/// Runs a dedicated input thread with a low-level keyboard hook (catches keys and can swallow them), raw input
+/// listeners (say which keyboard sent a key, and catch media/vendor signals Windows ignores) and, only while a
+/// shortcut uses one, a mouse hook for the middle and side buttons and the tilt wheel (they're handled like keys).
+/// Matches what arrives against the shortcut table and fires actions. Keeping this off the UI thread means a busy
+/// window never lags typing.
 /// </summary>
 /// <remarks>
 /// Windows runs the hook before it says which keyboard a key came from, and a key-down the hook swallows is never
@@ -35,8 +40,9 @@ internal sealed record KeyboardInfo(string Id, string Product, string Connection
 internal sealed unsafe partial class InputEngine : IDisposable
 {
     const int WM_RUN_QUEUE = Native.WM_APP + 1;
-    const nuint SettleTimer = 1, CaptureTimeoutTimer = 2, DeviceTimer = 3, ResolveTimer = 4, RepeatTimer = 5;
-    const int MaxRepeatMs = 30000;        // a held signal repeats its shortcut for at most this long
+    const nuint SettleTimer = 1, CaptureTimeoutTimer = 2, DeviceTimer = 3, ResolveTimer = 4, RepeatTimer = 5, MouseRepeatTimer = 6,
+                TiltTimer = 7;
+    const int MaxRepeatMs = 30000;        // a held signal or mouse button repeats its shortcut for at most this long
     const int SettleMs = 350;             // after the first signal of a capture, wait for related ones (key + HID often both arrive)
     const int CaptureReleaseMs = 4000;    // how long a capture waits for the key's release to learn its keyboard
     const uint RepeatWindowMs = 1500;     // a key-down within this time of the last one for the same key is auto-repeat
@@ -97,7 +103,18 @@ internal sealed unsafe partial class InputEngine : IDisposable
     int lastActivityTick;
 
     public volatile bool Paused;
-    public volatile bool MonitorEnabled;
+    volatile bool monitorEnabled;
+
+    /// <summary>Set while the Test keys page is open.</summary>
+    public bool MonitorEnabled
+    {
+        get => monitorEnabled;
+        set
+        {
+            monitorEnabled = value;
+            Post(UpdateMouseHook);
+        }
+    }
 
     /// <summary>Key held as a home-made Fn key (0 = off).</summary>
     public volatile int CustomFnVk;
@@ -132,6 +149,9 @@ internal sealed unsafe partial class InputEngine : IDisposable
 
     /// <summary>External keyboards, the built-in keyboard, then receivers (mouse dongles that can send keys).</summary>
     public IReadOnlyList<KeyboardInfo> Keyboards { get; private set; } = [];
+
+    /// <summary>External mice (a touchpad or other pointer built into the PC isn't listed). Raises KeyboardsChanged too.</summary>
+    public IReadOnlyList<KeyboardInfo> Mice { get; private set; } = [];
     public IReadOnlyList<string> Listening { get; private set; } = [];
 
     /// <summary>Raised on the UI thread for every fresh key press / HID signal while <see cref="MonitorEnabled"/>.</summary>
@@ -157,19 +177,31 @@ internal sealed unsafe partial class InputEngine : IDisposable
     {
         var next = new Dictionary<string, Mapping>();
         var specific = new HashSet<string>();
-        bool perApp = false;
+        bool perApp = false, mouse = false, oneMouse = false;
         foreach (var m in mappings)
         {
             if (!m.Enabled) continue;
             next[m.Trigger.MatchKey] = m;
             perApp |= m.ExcludedApps.Count > 0;
-            if (m.Trigger.Kind == TriggerKind.Key && m.Trigger.Keyboard is not null)
-                specific.Add(Trigger.KeyMatch(m.Trigger.Vk, m.Trigger.Modifiers));
+            if (m.Trigger.Kind != TriggerKind.Key) continue;
+            if (KeyNames.IsMouseButton(m.Trigger.Vk))
+            {
+                // A mouse is known as soon as its button goes down, so these never wait like keys do.
+                mouse = true;
+                oneMouse |= m.Trigger.Keyboard is not null;
+            }
+            else if (m.Trigger.Keyboard is not null) specific.Add(Trigger.KeyMatch(m.Trigger.Vk, m.Trigger.Modifiers));
         }
         table = next;
         keyboardSpecific = specific;
         mappingsPerApp = perApp;
+        mouseShortcuts = mouse;
+        oneMouseShortcuts = oneMouse;
+        Post(UpdateMouseHook);
     }
+
+    /// <summary>Looks for keyboards and mice plugged in since (a plain mouse arriving doesn't tell KeyLayer).</summary>
+    public void RefreshDevicesSoon() => Post(RefreshDevices);
 
     /// <summary>Apps where no shortcut runs, by program file name.</summary>
     public void SetExcludedApps(IEnumerable<AppRef> apps) =>
@@ -182,11 +214,11 @@ internal sealed unsafe partial class InputEngine : IDisposable
         names.TryGetValue(keyboard.Id, out var name) && name.Length > 0 ? name
         : !keyboard.External ? "Built-in keyboard"
         : keyboard.Product.Length > 0 ? keyboard.Product
-        : $"{keyboard.Connection} keyboard";
+        : $"{keyboard.Connection} {(keyboard.Mouse ? "mouse" : "keyboard")}";
 
     public string NameOf(string id, string? fallback) =>
         names.TryGetValue(id, out var name) && name.Length > 0 ? name
-        : Keyboards.FirstOrDefault(k => string.Equals(k.Id, id, StringComparison.OrdinalIgnoreCase)) is { } known ? NameOf(known)
+        : Keyboards.Concat(Mice).FirstOrDefault(k => string.Equals(k.Id, id, StringComparison.OrdinalIgnoreCase)) is { } known ? NameOf(known)
         : id == RawDevices.BuiltInId ? "Built-in keyboard"
         : fallback ?? id;
 
@@ -198,12 +230,14 @@ internal sealed unsafe partial class InputEngine : IDisposable
     {
         capture = new Capture(t => ui.Post(_ => done(t), null));
         Native.SetTimer(window!.Handle, CaptureTimeoutTimer, timeoutMs, 0);
+        UpdateMouseHook();
     });
 
     public void CancelCapture() => Post(() =>
     {
         capture = null;
         StopCaptureTimers();
+        UpdateMouseHook();
     });
 
     public void RunNow(Mapping m) => Fire(m, mask: false);
@@ -272,6 +306,7 @@ internal sealed unsafe partial class InputEngine : IDisposable
             InstallHook();
             hookInstalls = 0;
             if (hook == 0) StartError = $"Couldn't install the keyboard hook (error {Marshal.GetLastWin32Error()}).";
+            UpdateMouseHook();
             RefreshDevices();
             SystemEvents.PowerModeChanged += OnPowerModeChanged;
             SystemEvents.SessionSwitch += OnSessionSwitch;
@@ -299,6 +334,7 @@ internal sealed unsafe partial class InputEngine : IDisposable
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         SystemEvents.SessionSwitch -= OnSessionSwitch;
         if (hook != 0) Native.UnhookWindowsHookEx(hook);
+        if (mouseHook != 0) Native.UnhookWindowsHookEx(mouseHook);
         window?.DestroyHandle();
         foreach (var d in devices.Values) d.Dispose();
         devices.Clear();
@@ -326,6 +362,12 @@ internal sealed unsafe partial class InputEngine : IDisposable
             case RepeatTimer:
                 OnRepeatTick();
                 break;
+            case MouseRepeatTimer:
+                OnMouseRepeatTick();
+                break;
+            case TiltTimer:
+                ReleaseTilt();
+                break;
         }
     }
 
@@ -334,10 +376,14 @@ internal sealed unsafe partial class InputEngine : IDisposable
         var sb = new StringBuilder();
         sb.AppendLine($"KeyLayer {typeof(InputEngine).Assembly.GetName().Version} on {Environment.OSVersion}");
         sb.AppendLine($"Keyboard hook: {(hook != 0 ? "installed" : "NOT installed")}, put back {hookInstalls} times {StartError}");
+        sb.AppendLine($"Mouse hook: {(mouseHook != 0 ? "installed" : mouseShortcuts ? "NOT installed" : "not needed (no mouse shortcuts)")}" +
+                      $", {(rawMouse ? "naming the mouse of each button" : "not naming mice (no one-mouse shortcuts)")}");
         sb.AppendLine($"KeyLayer Fn key: {(CustomFnVk == 0 ? "off" : KeyNames.Vk(CustomFnVk))}");
         sb.AppendLine($"Shortcuts off in: {(excludedApps.Count == 0 ? "no apps" : string.Join(", ", excludedApps))}");
         sb.AppendLine("Keyboards:");
         foreach (var k in Keyboards) sb.AppendLine($"  {k.Id,-10} {k.Connection,-13} {NameOf(k)}");
+        sb.AppendLine("Mice:");
+        foreach (var k in Mice) sb.AppendLine($"  {k.Id,-10} {k.Connection,-13} {NameOf(k)}");
         sb.AppendLine("Keyboard devices:");
         foreach (var d in RawDevices.List().Where(d => d.dwType == Native.RIM_TYPEKEYBOARD))
         {

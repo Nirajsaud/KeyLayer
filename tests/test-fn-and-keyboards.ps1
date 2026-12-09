@@ -1,8 +1,8 @@
 param([string]$Exe, [string]$Dir)
-# Simulated-key test of: normal shortcut, custom Fn layer, per-keyboard shortcuts (ordinary + held special key).
+# Simulated-key test of: normal shortcut, custom Fn layer, per-keyboard shortcuts (ordinary + held special key + Fn).
 if (Get-Process KeyLayer -ErrorAction SilentlyContinue) { "KeyLayer is already running - not testing over it."; exit 1 }
 
-$files = 'a','b','c','d' | ForEach-Object { Join-Path $Dir "fired-$_.txt" }
+$files = 'a','b','c','d','e' | ForEach-Object { Join-Path $Dir "fired-$_.txt" }
 $files | ForEach-Object { Remove-Item $_ -ErrorAction SilentlyContinue }
 function Cmd($f) { "echo fired> \`"$($f -replace '\\','\\')\`"" }
 $config = @"
@@ -20,7 +20,10 @@ $config = @"
       "Action": { "Type": "RunCommand", "Command": "$(Cmd $files[2])" } },
     { "Name": "d F20 on Havit only", "Enabled": true, "BlockOriginal": true,
       "Trigger": { "Kind": "Key", "Vk": 131, "Modifiers": 0, "Description": "F20", "Keyboard": "1A2C:90FE", "KeyboardName": "USB Gaming Keyboard" },
-      "Action": { "Type": "RunCommand", "Command": "$(Cmd $files[3])" } }
+      "Action": { "Type": "RunCommand", "Command": "$(Cmd $files[3])" } },
+    { "Name": "e CustomFn+F23 on Havit only", "Enabled": true, "BlockOriginal": true,
+      "Trigger": { "Kind": "Key", "Vk": 134, "Modifiers": 16, "Description": "Custom Fn + F23", "Keyboard": "1A2C:90FE", "KeyboardName": "USB Gaming Keyboard" },
+      "Action": { "Type": "RunCommand", "Command": "$(Cmd $files[4])" } }
   ]
 }
 "@
@@ -87,13 +90,14 @@ $app = Start-Process $Exe -ArgumentList '--tray' -PassThru
 [HookTest]::Mark("3b. F21 again"); [HookTest]::Tap(0x84); [HookTest]::Pump(800)
 [HookTest]::Mark("4. F20 (Havit-only shortcut, switched off, from simulated input)"); [HookTest]::Tap(0x83); [HookTest]::Pump(800)
 [HookTest]::Mark("5. tap Scroll Lock alone, twice"); [HookTest]::Tap(0x91); [HookTest]::Pump(300); [HookTest]::Tap(0x91); [HookTest]::Pump(600)
+[HookTest]::Mark("6. hold Scroll Lock (custom Fn) + F23 (Havit-only Fn shortcut, from simulated input)"); [HookTest]::Down(0x91); [HookTest]::Tap(0x86); [HookTest]::Up(0x91); [HookTest]::Pump(800)
 [HookTest]::Remove()
 Stop-Process -Id $app.Id -ErrorAction SilentlyContinue
 
 "keys that reached other apps:"
 [HookTest]::Seen
 ""
-"actions run:  a=$(Test-Path $files[0])  b=$(Test-Path $files[1])  c=$(Test-Path $files[2])  d=$(Test-Path $files[3])"
+"actions run:  a=$(Test-Path $files[0])  b=$(Test-Path $files[1])  c=$(Test-Path $files[2])  d=$(Test-Path $files[3])  e=$(Test-Path $files[4])"
 "Scroll Lock state unchanged: $($scrollBefore -eq [HookTest]::ScrollLockOn())"
-$ok = (Test-Path $files[0]) -and (Test-Path $files[1]) -and -not (Test-Path $files[2]) -and -not (Test-Path $files[3]) -and ($scrollBefore -eq [HookTest]::ScrollLockOn())
+$ok = (Test-Path $files[0]) -and (Test-Path $files[1]) -and -not (Test-Path $files[2]) -and -not (Test-Path $files[3]) -and -not (Test-Path $files[4]) -and ($scrollBefore -eq [HookTest]::ScrollLockOn())
 "any-keyboard and Fn-key shortcuts ran, one-keyboard shortcuts left simulated keys alone => $(if ($ok) { 'PASS' } else { 'FAIL' })"

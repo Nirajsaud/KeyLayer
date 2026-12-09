@@ -41,7 +41,7 @@ internal sealed class Trigger
         Vk = vk,
         Modifiers = mods,
         Description = KeyNames.Combo(mods, vk),
-        Signal = $"Key code 0x{vk:X2}",
+        Signal = KeyNames.IsMouseButton(vk) ? KeyNames.MouseButton(vk) : $"Key code 0x{vk:X2}",
     };
 }
 

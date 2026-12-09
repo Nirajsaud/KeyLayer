@@ -82,6 +82,7 @@ internal partial class MainWindow : Window
         KeyboardsPage.Visibility = Show(page == "Keyboards");
         TestPage.Visibility = Show(page == "Test");
         SettingsPage.Visibility = Show(page == "Settings");
+        if (page == "Keyboards") app.Engine.RefreshDevicesSoon(); // a plain mouse plugged in doesn't announce itself
         UpdateMonitor();
     }
 
@@ -99,13 +100,21 @@ internal partial class MainWindow : Window
     string KeyboardText(Trigger t) =>
         t.Keyboard is { } id ? app.Engine.NameOf(id, t.KeyboardName ?? t.Device)
         : t.Kind == TriggerKind.Hid ? t.Device ?? "Unknown device"
+        : KeyNames.IsMouseButton(t.Vk) ? "Any mouse"
         : "Any keyboard";
 
-    /// <summary>A keyboard's filter shows its own shortcuts plus the ones that work on every keyboard.</summary>
-    bool MatchesFilter(Mapping m) =>
-        filter is null
-        || (m.Trigger.Kind == TriggerKind.Key && m.Trigger.Keyboard is null)
-        || string.Equals(m.Trigger.Keyboard, filter, StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// A keyboard's filter shows its own shortcuts plus the ones that work on every keyboard; a mouse's, its own plus
+    /// the ones for every mouse.
+    /// </summary>
+    bool MatchesFilter(Mapping m)
+    {
+        if (filter is null || SameId(m.Trigger.Keyboard, filter)) return true;
+        if (m.Trigger.Kind != TriggerKind.Key || m.Trigger.Keyboard is not null) return false;
+        return KeyNames.IsMouseButton(m.Trigger.Vk) == app.Engine.Mice.Any(k => SameId(k.Id, filter));
+    }
+
+    static bool SameId(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
     void RefreshShortcuts()
     {
@@ -175,8 +184,11 @@ internal partial class MainWindow : Window
         loading = true;
         FilterPanel.Children.Clear();
         var options = new List<FilterItem> { new(null, "All shortcuts") };
-        options.AddRange(app.Engine.Keyboards
-            .Where(k => !k.IsReceiver || app.Config.Mappings.Any(m => string.Equals(m.Trigger.Keyboard, k.Id, StringComparison.OrdinalIgnoreCase)))
+        options.AddRange(app.Engine.Keyboards.Where(k => !k.IsReceiver).Select(k => new FilterItem(k.Id, app.Engine.NameOf(k))));
+        // A mouse (and the keys its dongle sends) only gets a filter once it has shortcuts of its own.
+        options.AddRange(app.Engine.Mice.Concat(app.Engine.Keyboards.Where(k => k.IsReceiver))
+            .DistinctBy(k => k.Id, StringComparer.OrdinalIgnoreCase)
+            .Where(k => app.Config.Mappings.Any(m => SameId(m.Trigger.Keyboard, k.Id)))
             .Select(k => new FilterItem(k.Id, app.Engine.NameOf(k))));
         if (filter is not null && !options.Any(o => o.Id == filter)) filter = null;
 
@@ -302,11 +314,16 @@ internal partial class MainWindow : Window
     void RefreshKeyboards()
     {
         keyboards.Clear();
-        foreach (var k in app.Engine.Keyboards)
+        var engine = app.Engine;
+        // A mouse's dongle that sends keys is shown as that mouse (they share an ID), not as a keyboard of its own.
+        bool IsMouse(string id) => engine.Mice.Any(m => SameId(m.Id, id));
+        bool SendsKeys(string id) => engine.Keyboards.Any(r => r.IsReceiver && SameId(r.Id, id));
+        foreach (var k in engine.Keyboards.Where(k => !k.IsReceiver || !IsMouse(k.Id)).Concat(engine.Mice))
         {
-            int own = app.Config.Mappings.Count(m => string.Equals(m.Trigger.Keyboard, k.Id, StringComparison.OrdinalIgnoreCase));
+            int own = app.Config.Mappings.Count(m => SameId(m.Trigger.Keyboard, k.Id));
             var parts = new List<string> { k.Connection };
             if (k.External) parts.Add(k.Id);
+            if (k.Mouse && SendsKeys(k.Id)) parts.Add("sends keys too");
             parts.Add(own switch { 0 => "no shortcuts of its own", 1 => "1 shortcut of its own", _ => $"{own} shortcuts of its own" });
             keyboards.Add(new KeyboardItem(k)
             {
@@ -348,7 +365,7 @@ internal partial class MainWindow : Window
         if (((FrameworkElement)sender).DataContext is not KeyboardItem item) return;
         var k = item.Info;
         string own = !k.External ? "Built-in keyboard" : k.Product.Length > 0 ? k.Product : k.Id;
-        string? name = TextPrompt.Ask(this, "Rename keyboard",
+        string? name = TextPrompt.Ask(this, k.Mouse ? "Rename mouse" : "Rename keyboard",
             $"Give “{own}” a name you'll recognise. Leave it empty to use its own name.", app.Engine.NameOf(k));
         if (name is null) return;
 

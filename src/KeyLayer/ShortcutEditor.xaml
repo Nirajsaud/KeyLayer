@@ -103,7 +103,7 @@
                     </DockPanel>
                 </Border>
 
-                <TextBlock Style="{StaticResource FieldLabel}" Text="Keyboard" Margin="0,18,0,6" />
+                <TextBlock x:Name="KeyboardLabel" Style="{StaticResource FieldLabel}" Text="Keyboard" Margin="0,18,0,6" />
                 <ComboBox x:Name="KeyboardBox" MinWidth="340" HorizontalAlignment="Left"
                           SelectionChanged="KeyboardBox_SelectionChanged" AutomationProperties.Name="Keyboard" />
                 <TextBlock x:Name="KeyboardHint" Style="{StaticResource Caption}" Margin="0,6,0,0" Visibility="Collapsed" />

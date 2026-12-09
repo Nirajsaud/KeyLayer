@@ -37,6 +37,7 @@ flowchart LR
 | `InputEngine.Keyboards.cs` | Finding keyboards, the built-in keyboard, receivers |
 | `InputEngine.Capture.cs` | Capturing a key in the shortcut editor |
 | `InputEngine.Holding.cs` | "Act as another key" and "repeat while held" |
+| `InputEngine.Mouse.cs` | The mouse hook: the middle and side buttons and the tilt wheel, handled like keys, and which mouse they came from |
 | `InputEngine.Apps.cs` | Apps where shortcuts are off |
 | `InputEngine.TestKeys.cs` | Rows for the Test keys page |
 | `HidDevice.cs` | Reading HID devices and decoding their reports; keyboard IDs (`VID:PID`) |
@@ -96,6 +97,35 @@ If a hook ever takes too long to answer, Windows silently removes it. KeyLayer n
 through raw input that the hook never saw, and installs the hook again (`InstallHook`). It also does this after sleep
 and unlocking.
 
+### 5. Mouse buttons aren't keys, and a mouse hook sees every move
+
+The middle button and the two side buttons get the key codes Windows already has for them (`0x04`, `0x05`,
+`0x06`), so a mouse shortcut is an ordinary key shortcut. Tilting the wheel has no key code, so it gets two that no
+key sends (`KeyNames.TiltLeft`, `TiltRight`). A low-level mouse hook (`MouseCallback` → `OnMouseButton`) turns each
+press and release into a key press and release and sends it through `OnKeyDown` / `OnKeyUp`, so modifiers, the
+KeyLayer Fn key, apps where shortcuts are off, capture and the Test keys page all just work. What's different:
+
+- Windows calls a mouse hook for **every mouse move**. So the hook is only installed while something needs it: a
+  shortcut on a mouse button, capturing a shortcut, or the Test keys page (`UpdateMouseHook`). Without mouse
+  shortcuts, moving the mouse costs KeyLayer nothing.
+- The hook can't say which mouse a button came from; **raw mouse input** can, but it arrives for every move too. So
+  it's only switched on while a shortcut is limited to one mouse, or while capturing or on the Test keys page
+  (`UpdateRawMouse`). Unlike a keyboard's, a mouse's raw input arrives *before* the hook is called, and even for a
+  press the hook swallows. So the mouse is known when the button goes down (`TakeRawPress`), and a one-mouse shortcut
+  runs right away. Mouse software that swallows a click and sends it again makes two raw reports; the mouse's is used
+  first.
+- A swallowed button's **release is swallowed too**. A side button's release on its own still makes browsers go back
+  or forward.
+- Mouse buttons don't auto-repeat like held keys, so "repeat while held" and "act as another key" repeat on a timer
+  (`MouseRepeatTimer`).
+- A **tilt** has no release: the mouse keeps sending it while it's held. The first one is the press, the rest are the
+  button being held, and it counts as let go once they stop for 300 ms (`OnTilt`, `TiltTimer`). Scrolling sideways
+  on a touchpad sends the same message.
+- The mouse hook is still called while KeyLayer's own window is in front (unlike the keyboard hook, see 2), even with
+  raw mouse input on. That's how the shortcut editor can capture a mouse button.
+- Windows only knows five mouse buttons. Extra buttons reach it as keys, from the mouse's own keyboard part (it then
+  shows up as a **receiver**) or from its app, so they're ordinary key shortcuts.
+
 ### Smaller ones
 
 - **Keys sent while you hold a modifier.** Sending text means lifting held Ctrl/Shift first, and Windows then thinks
@@ -108,7 +138,8 @@ and unlocking.
 ## Staying light
 
 - The engine sleeps until a key arrives: no timers run while idle (about 0% CPU), and handling a key press costs
-  well under a millisecond.
+  well under a millisecond. The mouse hook is only there while a shortcut uses a mouse button, and raw mouse input
+  only while a shortcut is limited to one mouse.
 - The window is drawn without the GPU (software rendering), so the graphics driver never loads into KeyLayer.
 - The window is built when opened and freed when closed, and unused memory is handed back to Windows. In the tray
   KeyLayer uses a few MB.

@@ -25,7 +25,7 @@ internal sealed unsafe partial class InputEngine
         if (now - c.ArmedTick < SettleMs) return;
 
         // For an ordinary key, wait for its release: that's when Windows says which keyboard it came from.
-        bool needsRelease = c.Key is { Keyboard: null } key && !KeyNames.HasMediaSignal(key.Vk);
+        bool needsRelease = c.Key is { Keyboard: null } key && !KeyNames.HasMediaSignal(key.Vk) && !KeyNames.IsMouseButton(key.Vk);
         bool releaseSettled = c.KeyUpTick != 0 && now - c.KeyUpTick > 300;
         if (needsRelease && !releaseSettled && now - c.ArmedTick < CaptureReleaseMs) return;
 
@@ -37,6 +37,7 @@ internal sealed unsafe partial class InputEngine
         var c = capture;
         capture = null;
         StopCaptureTimers();
+        UpdateMouseHook();
         if (c is null) return;
         if (timedOut)
         {

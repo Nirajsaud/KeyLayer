@@ -3,6 +3,7 @@
 Custom shortcuts for every keyboard on your Windows PC, including the Fn keys that never seemed to do anything.
 
 Got a laptop keyboard and an external one? Each can have its own shortcuts. No Fn key? Pick a key to act as one.
+Your mouse's middle and side buttons and its tilt wheel can run shortcuts too, on every mouse or just one.
 
 ## Download
 
@@ -44,9 +45,14 @@ complains, you can:
   Lock, Right Ctrl, Right Alt, Menu, Scroll Lock, Pause or Insert KeyLayer's Fn key: hold it and press another key to run
   a shortcut; tap it alone and it does its normal job. KeyLayer offers to set this up on first start, and if you capture
   a plain key while holding the keyboard's Fn key, it asks "Did you hold Fn?" and offers the fix.
-- **Per keyboard.** Each shortcut works on every keyboard or just one, so the same key can do different things on your
-  laptop and external keyboards.
-- **Key capture.** Click the key box and press the key; KeyLayer records it and the keyboard it came from.
+- **Per keyboard.** Each shortcut works on every keyboard or just one, KeyLayer Fn combinations included, so
+  Caps Lock + A can open YouTube on your laptop and do something else on your external keyboard.
+- **Mouse buttons.** The middle button (wheel click), the two side buttons (back and forward) and tilting the wheel
+  left or right work like keys: on their own, with Ctrl / Shift / Alt / Win, or with the KeyLayer Fn key. Each shortcut
+  works with every mouse or just one. Left and right click are left alone. Mice with more buttons: see
+  [Good to know](#good-to-know).
+- **Key capture.** Click the key box and press the key or mouse button; KeyLayer records it and the keyboard or mouse
+  it came from.
 - **Per-shortcut options:** switch off the key's normal job or keep it, **repeat while held** (like holding a volume
   key), give it a name, turn it on or off, edit, delete, or "Try it now".
 
@@ -66,12 +72,14 @@ complains, you can:
 - Run a command (with or without a window)
 - Switch the key off
 
-### Keyboards
+### Keyboards and mice
 - Every keyboard is found at startup, without a key press: the laptop's own keyboard (with its hotkeys) as one
   **Built-in keyboard**, external USB and Bluetooth keyboards, and mouse dongles that can send keys (**receivers**).
-- Keyboards plugged in or out are picked up on the fly.
+- External mice are listed too. A mouse whose dongle also sends keys shows as one card.
+- Keyboards plugged in or out are picked up on the fly; a new mouse once you open the Keyboards & mice page or a
+  shortcut.
 - A keyboard's card lights up ("Typing now") when you use it and shows its last key time.
-- Rename keyboards, and filter the shortcut list by keyboard.
+- Rename keyboards and mice, and filter the shortcut list by keyboard or mouse.
 
 ### Avoiding clashes with other apps
 - **Clash check:** a key you pick is rated *Won't clash*, *Might clash* or *Windows uses this*, with the reason
@@ -84,8 +92,9 @@ complains, you can:
   acts on.
 
 ### Test keys
-- A live list of every key and signal: which keyboard sent it, its code, and whether it's a key or a media signal.
-  A media key and its signal show as one entry; keys sent by software show as "from Windows or another app".
+- A live list of every key, signal and mouse button (middle, side and tilt): which keyboard or mouse sent it, its code,
+  and whether it's a key, a media signal or a mouse button. A media key and its signal show as one entry; keys sent by software
+  show as "from Windows or another app".
 - **Make shortcut** straight from an entry, or jump to the shortcut a key already has.
 
 ### App
@@ -98,7 +107,9 @@ complains, you can:
 
 ### Under the hood
 - **Lightweight:** about 1 MB of memory in the tray. The window is built when you open it and freed when you close it,
-  and it's drawn without the GPU, so the graphics driver never loads into KeyLayer.
+  and it's drawn without the GPU, so the graphics driver never loads into KeyLayer. KeyLayer only watches the mouse
+  while a shortcut uses a mouse button, so moving the mouse costs nothing otherwise. It only asks which mouse a button
+  came from while a shortcut is limited to one mouse.
 - **Self-repairing:** if Windows drops the keyboard hook (it can, silently), KeyLayer puts it back, also after sleep
   and unlocking.
 - Modifiers you're still holding stay held after a shortcut types something, so you can run it again.
@@ -127,7 +138,7 @@ KeyLayer sees every key you press, because that's how it works, so here's exactl
    - Anything that shows up there can be remapped.
    - Combos that show **nothing** are handled inside the keyboard itself (usually backlight or lighting controls),
      and no app can change them.
-2. On **Shortcuts**, click **Add shortcut**, click the key box and press the key or combo.
+2. On **Shortcuts**, click **Add shortcut**, click the key box and press the key, combo or mouse button.
 3. Pick a keyboard (or *Any keyboard*) and choose what it should do.
 
 For shortcuts on ordinary keys, set up a **KeyLayer Fn key**: the first time you open KeyLayer it offers Caps Lock, or
@@ -157,15 +168,28 @@ A shortcut takes over its key in every app, and apps don't tell Windows which sh
   - On the other keyboards that key keeps its normal job, also on release, and holding it won't auto-repeat.
   - **Media and launch keys** (volume, play/pause, Mail, Calculator, browser keys) carry their own signal naming the
     keyboard, so they react right away.
+- Mice are different: Windows names the mouse as soon as a button goes down, so a one-mouse shortcut runs right away
+  and can repeat or be held.
 - While KeyLayer's own window is active, Windows doesn't let it switch keys off, so shortcuts still run but the key
   also does its normal job. Everywhere else they work as set.
 - Shortcuts don't fire while an app running as administrator is in front, unless KeyLayer also runs as administrator.
+- If your mouse's own software (Logitech, Razer and the like) gives a side button a different job, KeyLayer
+  sees what that software sends instead. Check on the Test keys page.
+- **Mice with more buttons:** Windows itself only knows five mouse buttons (left, right, middle, back, forward), the
+  wheel and its tilt. Extra buttons reach Windows as keys, sent by the mouse itself or by its own app, and KeyLayer
+  catches them like any key. Pick the mouse's receiver in the shortcut's Keyboard box so your keyboard keeps that key's
+  normal job. A button that sends nothing can be given a key no keyboard has, like F13 to F24, in the mouse's own app.
 
 ## Limitations
 
 - Two keyboards of the exact same model can't be told apart, so they share their shortcuts.
-- A shortcut limited to one keyboard on an ordinary key runs when you let go (that's when Windows says which keyboard
-  it was), so it can't repeat while held or act as a held key. On any keyboard, and for Fn and media keys, both work.
+- Two mice of the same model can't be told apart either, and a laptop's touchpad only counts as "any mouse". Only the
+  middle and side buttons and the wheel's tilt can be used, not left or right click or ordinary scrolling.
+- Tilting the wheel and scrolling sideways (on a touchpad or a thumb wheel) look the same to Windows, so a tilt
+  shortcut for any mouse also reacts to sideways scrolling. Limit it to one mouse to avoid that.
+- A shortcut limited to one keyboard on an ordinary key (KeyLayer Fn combinations included) runs when you let go
+  (that's when Windows says which keyboard it was), so it can't repeat while held or act as a held key. On any
+  keyboard, and for media keys and mouse buttons, both work.
 - The clash check knows the shortcuts of Windows and common apps, not every app's own shortcuts.
 - Games with anti-cheat that ignore all simulated input won't see typed text or keys from KeyLayer, whichever typing
   method you pick.

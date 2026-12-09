@@ -26,6 +26,7 @@ internal static class Glyphs
     public const string Keyboard = "";
     public const string Laptop = "";
     public const string Receiver = "";
+    public const string Mouse = "";
     public const string Test = "";
     public const string Settings = "";
     public const string Arrow = "";
@@ -48,7 +49,7 @@ internal static class Glyphs
         _ => Off,
     };
 
-    public static string ForKeyboard(KeyboardInfo k) => !k.External ? Laptop : k.IsReceiver ? Receiver : Keyboard;
+    public static string ForKeyboard(KeyboardInfo k) => k.Mouse ? Mouse : !k.External ? Laptop : k.IsReceiver ? Receiver : Keyboard;
 }
 
 internal static class Keycaps
@@ -122,7 +123,7 @@ internal sealed class ShortcutItem : Observable
     }
 }
 
-/// <summary>One keyboard card on the Keyboards page.</summary>
+/// <summary>One keyboard (or mouse) card on the Keyboards &amp; mice page.</summary>
 internal sealed class KeyboardItem(KeyboardInfo info) : Observable
 {
     string name = "";
@@ -148,7 +149,7 @@ internal sealed class EventItem(ObservedInput observed, string? mappedTo)
     public string Time { get; } = observed.Time.ToString("HH:mm:ss");
     public string From { get; } = observed.Device;
     public string Code { get; } = observed.Signal;
-    public string Kind { get; } = observed.Source == "Signal" ? "Media / special signal" : "Key";
+    public string Kind { get; } = observed.Source switch { "Signal" => "Media / special signal", "Mouse" => "Mouse button", _ => "Key" };
     public string? MappedTo { get; } = mappedTo;
     public bool IsMapped => MappedTo is not null;
 }

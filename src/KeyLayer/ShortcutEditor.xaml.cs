@@ -79,7 +79,19 @@ internal partial class ShortcutEditor : Window
 
         // Typing here (say, recording Ctrl + S as the combination to press) shouldn't run your shortcuts.
         app.Engine.Editing = true;
-        Closed += (_, _) => app.Engine.Editing = false;
+        // A mouse plugged in since KeyLayer last looked joins the Mouse list once it's found.
+        app.Engine.KeyboardsChanged += OnDevicesChanged;
+        app.Engine.RefreshDevicesSoon();
+        Closed += (_, _) =>
+        {
+            app.Engine.Editing = false;
+            app.Engine.KeyboardsChanged -= OnDevicesChanged;
+        };
+    }
+
+    void OnDevicesChanged()
+    {
+        if (trigger is not null && !capturing) PopulateKeyboards(trigger, (KeyboardBox.SelectedItem as KeyboardChoice)?.Id);
     }
 
     protected override void OnClosing(CancelEventArgs e)
@@ -122,7 +134,7 @@ internal partial class ShortcutEditor : Window
         KeyEmpty.Visibility = Visibility.Visible;
         KeyCaptured.Visibility = Visibility.Collapsed;
         KeyEmptyIcon.Text = "";
-        KeyPrompt.Text = "Press the key or Fn combination now…";
+        KeyPrompt.Text = "Press the key, Fn combination or mouse button now…";
         KeyPromptDetail.Text = "Then let go of it, so KeyLayer can tell which keyboard it came from. Waiting up to 15 seconds.";
         CaptureAction.Text = "Cancel";
         CaptureAction.Visibility = Visibility.Visible;
@@ -137,7 +149,7 @@ internal partial class ShortcutEditor : Window
             KeyEmpty.Visibility = Visibility.Visible;
             KeyCaptured.Visibility = Visibility.Collapsed;
             KeyEmptyIcon.Text = "";
-            KeyPrompt.Text = "Click here, then press a key";
+            KeyPrompt.Text = "Click here, then press a key or mouse button";
             KeyPromptDetail.Text = app.Config.CustomFnVk != 0
                 ? $"For Fn-style shortcuts, hold {KeyNames.CustomFnName} (your KeyLayer Fn key) while you press a key. " +
                   "Your keyboard's own Fn key only works with keys that have a special job, like volume or Mail."
@@ -162,8 +174,11 @@ internal partial class ShortcutEditor : Window
         trigger = t;
         justPressed = !fromSaved;
         ShowKey();
-        // A new capture is limited to the keyboard it came from only when there's more than one to choose between.
-        string? keyboard = fromSaved || app.Engine.Keyboards.Count(k => !k.IsReceiver) > 1 ? t.Keyboard : null;
+        // A new capture is limited to the keyboard (or mouse) it came from only when there's more than one to choose between.
+        int choices = t.Kind == TriggerKind.Key && KeyNames.IsMouseButton(t.Vk)
+            ? app.Engine.Mice.Count
+            : app.Engine.Keyboards.Count(k => !k.IsReceiver);
+        string? keyboard = fromSaved || choices > 1 ? t.Keyboard : null;
         PopulateKeyboards(t, keyboard);
         UpdateWarning();
         UpdateClash();
@@ -186,7 +201,9 @@ internal partial class ShortcutEditor : Window
         var engine = app.Engine;
         var items = new List<KeyboardChoice>();
         bool hid = t?.Kind == TriggerKind.Hid;
-        bool customFn = t is { Kind: TriggerKind.Key } && (t.Modifiers & KeyNames.Fn) != 0;
+        bool mouse = t is { Kind: TriggerKind.Key } && KeyNames.IsMouseButton(t.Vk);
+        KeyboardLabel.Text = mouse ? "Mouse" : "Keyboard";
+        System.Windows.Automation.AutomationProperties.SetName(KeyboardBox, KeyboardLabel.Text);
 
         if (hid)
         {
@@ -195,23 +212,22 @@ internal partial class ShortcutEditor : Window
         }
         else
         {
-            items.Add(new KeyboardChoice(null, "Any keyboard", "Any keyboard"));
-            if (!customFn)
+            // Keys (Fn combinations too) can be limited to one keyboard, mouse buttons to one mouse.
+            items.Add(mouse ? new KeyboardChoice(null, "Any mouse", "Any mouse") : new KeyboardChoice(null, "Any keyboard", "Any keyboard"));
+            items.AddRange((mouse ? engine.Mice : engine.Keyboards)
+                .Select(k => new KeyboardChoice(k.Id, engine.NameOf(k), $"{engine.NameOf(k)}   ({k.Connection})")));
+            if (select is not null && !items.Any(c => SameId(c.Id, select)))
             {
-                items.AddRange(engine.Keyboards.Select(k => new KeyboardChoice(k.Id, engine.NameOf(k), $"{engine.NameOf(k)}   ({k.Connection})")));
-                if (select is not null && !items.Any(c => SameId(c.Id, select)))
-                {
-                    string name = engine.NameOf(select, t?.KeyboardName);
-                    items.Add(new KeyboardChoice(select, name, $"{name}   (not connected)"));
-                }
+                string name = engine.NameOf(select, t?.KeyboardName);
+                items.Add(new KeyboardChoice(select, name, $"{name}   (not connected)"));
             }
         }
 
         KeyboardBox.ItemsSource = items;
         KeyboardBox.SelectedItem = items.FirstOrDefault(c => SameId(c.Id, select)) ?? items[0];
-        KeyboardBox.IsEnabled = !hid && !customFn;
+        KeyboardBox.IsEnabled = !hid;
         KeyboardHint.Text = hid ? "This signal only comes from this device."
-            : customFn ? "KeyLayer Fn shortcuts work on every keyboard."
+            : mouse && items.Count == 1 ? "Plug in a mouse to give it shortcuts of its own. A touchpad counts as any mouse."
             : "";
         KeyboardHint.Visibility = KeyboardHint.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         loadingKeyboards = false;
@@ -254,8 +270,9 @@ internal partial class ShortcutEditor : Window
         if (trigger is null) return;
         string match = EffectiveTrigger().MatchKey;
         var clash = others.FirstOrDefault(m => m.Trigger.MatchKey == match);
+        string thisKey = IsMouse ? "This button already has a shortcut for this mouse" : "This key already has a shortcut for this keyboard";
         string? message = clash is not null
-            ? $"This key already has a shortcut for this keyboard (“{clash.Action.Describe()}”). Saving will replace it."
+            ? $"{thisKey} (“{clash.Action.Describe()}”). Saving will replace it."
             : WarningFor(trigger, fnOff: app.Config.CustomFnVk == 0);
         if (message is null) WarningBar.Visibility = Visibility.Collapsed;
         else ShowWarning(message);
@@ -280,7 +297,7 @@ internal partial class ShortcutEditor : Window
         var clash = ClashCheck.For(trigger);
         // People hold their keyboard's Fn key and press a letter, but only the letter arrives: say so.
         if (justPressed && trigger is { Kind: TriggerKind.Key, Modifiers: 0 } plain
-            && !KeyNames.IsSpecialKey(plain.Vk) && !KeyNames.IsModifier(plain.Vk))
+            && !KeyNames.IsSpecialKey(plain.Vk) && !KeyNames.IsModifier(plain.Vk) && !KeyNames.IsMouseButton(plain.Vk))
         {
             string key = KeyNames.Vk(plain.Vk);
             bool offer = ClashCheck.FnAlternative(plain, app.Config.CustomFnVk) is not null;
@@ -332,24 +349,30 @@ internal partial class ShortcutEditor : Window
     void UpdateBlockOption()
     {
         bool isKey = trigger is null || trigger.Kind == TriggerKind.Key;
-        // Windows names the keyboard of an ordinary key only when it's released (media keys carry their own signal).
-        bool onRelease = trigger is { Kind: TriggerKind.Key } t && SelectedKeyboard is not null && !KeyNames.HasMediaSignal(t.Vk);
         bool wasEnabled = BlockBox.IsEnabled;
         BlockBox.IsEnabled = isKey;
         if (!isKey) BlockBox.IsChecked = false;
         else if (!wasEnabled) BlockBox.IsChecked = true;
         BlockHint.Text = !isKey
             ? "Not needed: Windows doesn't use this signal, so there's nothing to switch off."
-            : onRelease
+            : RunsOnRelease
                 ? "On one keyboard only, the shortcut runs when you let go of the key. Other keyboards keep the key's normal job."
-                : "Recommended. Otherwise the key does its usual thing as well as your shortcut.";
+                : IsMouse && SelectedKeyboard is not null
+                    ? "Recommended. Otherwise the button does its usual thing as well as your shortcut. Other mice keep its normal job."
+                : IsMouse
+                    ? "Recommended. Otherwise the button does its usual thing as well as your shortcut."
+                    : "Recommended. Otherwise the key does its usual thing as well as your shortcut.";
     }
+
+    bool IsMouse => trigger is { Kind: TriggerKind.Key } t && KeyNames.IsMouseButton(t.Vk);
 
     /// <summary>
     /// A shortcut on an ordinary key limited to one keyboard only runs when the key is released (that's when Windows
-    /// says which keyboard it was), so it can neither repeat nor be held.
+    /// says which keyboard it was), so it can neither repeat nor be held. Media keys carry a signal naming their
+    /// keyboard, and a mouse button's mouse is known as soon as it's pressed, so those don't wait.
     /// </summary>
-    bool RunsOnRelease => trigger is { Kind: TriggerKind.Key } t && SelectedKeyboard is not null && !KeyNames.HasMediaSignal(t.Vk);
+    bool RunsOnRelease => trigger is { Kind: TriggerKind.Key } t && SelectedKeyboard is not null
+                          && !KeyNames.HasMediaSignal(t.Vk) && !KeyNames.IsMouseButton(t.Vk);
 
     /// <summary>The "Repeat while held" switch, and the hint under "Act as another key".</summary>
     void UpdateHoldOptions()
@@ -360,6 +383,7 @@ internal partial class ShortcutEditor : Window
         if (!RepeatBox.IsEnabled) RepeatBox.IsChecked = false;
         RepeatHint.Text = hold ? "Not needed: the key is held down for as long as you hold yours."
             : RunsOnRelease ? "On one keyboard only, an ordinary key runs when you let go, so it can't repeat."
+            : IsMouse ? "Holding the button (or the wheel tilted) runs it again and again, like holding a volume key."
             : "Holding the key runs it again and again, like holding a volume key.";
 
         ShortcutLabel.Text = hold ? "Key to act as" : "Key combination to press";

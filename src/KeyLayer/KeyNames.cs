@@ -8,6 +8,7 @@ internal static class KeyNames
 
     static readonly Dictionary<int, string> vkNames = new()
     {
+        [0x04] = "Mouse Middle", [0x05] = "Mouse Back", [0x06] = "Mouse Forward", [TiltLeft] = "Wheel Left", [TiltRight] = "Wheel Right",
         [0x08] = "Backspace", [0x09] = "Tab", [0x0D] = "Enter", [0x10] = "Shift", [0x11] = "Ctrl", [0x12] = "Alt",
         [0x13] = "Pause", [0x14] = "Caps Lock", [0x1B] = "Esc", [0x20] = "Space",
         [0x21] = "Page Up", [0x22] = "Page Down", [0x23] = "End", [0x24] = "Home",
@@ -85,6 +86,27 @@ internal static class KeyNames
     };
 
     public static bool IsModifier(int vk) => ModFlag(vk) != 0;
+
+    /// <summary>Tilting the wheel left or right. Windows has no key codes for these, so KeyLayer uses two no key sends.</summary>
+    public const int TiltLeft = 0x0E, TiltRight = 0x0F;
+
+    /// <summary>
+    /// The mouse buttons a shortcut can use: the middle button (wheel click) and the two side buttons, under the key
+    /// codes Windows gives them, and tilting the wheel. Left and right click are left alone.
+    /// </summary>
+    public static bool IsMouseButton(int vk) => vk is 0x04 or 0x05 or 0x06 or TiltLeft or TiltRight;
+
+    public static bool IsTilt(int vk) => vk is TiltLeft or TiltRight;
+
+    /// <summary>A mouse button by number, as mouse software calls them, e.g. "Mouse button 4 (side, back)".</summary>
+    public static string MouseButton(int vk) => vk switch
+    {
+        0x04 => "Mouse button 3 (wheel click)",
+        0x05 => "Mouse button 4 (side, back)",
+        0x06 => "Mouse button 5 (side, forward)",
+        TiltLeft => "Wheel tilted left (or scrolled sideways)",
+        _ => "Wheel tilted right (or scrolled sideways)",
+    };
 
     /// <summary>Raw input reports Shift/Ctrl/Alt without the left/right distinction the hook makes.</summary>
     public static int Normalize(int vk) => vk switch

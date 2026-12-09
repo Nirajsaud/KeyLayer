@@ -20,7 +20,7 @@ dotnet publish src/KeyLayer/KeyLayer.csproj -c Release -r win-x64 --self-contain
 powershell -ExecutionPolicy Bypass -File tests\run-all.ps1
 ```
 
-It ends with `All 6 test groups passed.` or shows the full output of whatever failed.
+It ends with `All 7 test groups passed.` or shows the full output of whatever failed.
 
 ## What each one checks
 
@@ -30,7 +30,8 @@ It ends with `All 6 test groups passed.` or shows the full output of whatever fa
 | `test-modifiers-and-fn.ps1` | Holding Ctrl and running a shortcut twice · the KeyLayer Fn key behaving like a normal key in an app where shortcuts are off · the Fn key never getting stuck when KeyLayer's window comes to the front |
 | `test-app-exclusions.ps1` | Shortcuts off in every app on the list, or for one shortcut only, and still running everywhere else (run with and without `-NoGlobal`) |
 | `test-editor.ps1` | Shortcuts don't run while you type in the shortcut editor, but do in the main window and in other apps |
-| `test-fn-and-keyboards.ps1` | Any-keyboard shortcuts and KeyLayer Fn key shortcuts run; one-keyboard shortcuts leave keys from other sources alone; Scroll Lock tapped alone still toggles |
+| `test-fn-and-keyboards.ps1` | Any-keyboard shortcuts and KeyLayer Fn key shortcuts run; one-keyboard shortcuts (KeyLayer Fn combinations too) leave keys from other sources alone; Scroll Lock tapped alone still toggles |
+| `test-mouse.ps1` | Shortcuts on the side and middle buttons (alone, with Ctrl, with the KeyLayer Fn key) · swallowing or keeping the click, also when mouse software sends the click again · repeat while held and act as another key · tilting the wheel (held runs once, a new tilt runs again) · a one-mouse shortcut leaves clicks from no mouse alone · recording a button in the shortcut editor · the Test keys page · no mouse hook without a mouse shortcut, and no raw mouse input without a one-mouse shortcut. It moves the mouse pointer over its own test window. |
 
 ## Measuring and checking
 
@@ -43,4 +44,6 @@ It ends with `All 6 test groups passed.` or shows the full output of whatever fa
 | `tools/drive.ps1`, `tools/capture.ps1` | Helpers: click buttons in KeyLayer's windows, and take a screenshot of a window |
 
 `test-fn-and-keyboards.ps1` uses a keyboard ID (`1A2C:90FE`) in its settings. Simulated keys come from no keyboard,
-so shortcuts limited to that keyboard must *not* run; that's what the test checks.
+so shortcuts limited to that keyboard must *not* run; that's what the test checks. `test-mouse.ps1` does the same with
+a made-up mouse ID (`FFFF:FFFE`). A one-keyboard or one-mouse shortcut running for its own device needs a real key
+press or click.

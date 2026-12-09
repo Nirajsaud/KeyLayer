@@ -193,10 +193,10 @@
                         <TextBlock Text="Shortcuts" Margin="14,0,0,0" FontSize="14" VerticalAlignment="Center" />
                     </StackPanel>
                 </ListBoxItem>
-                <ListBoxItem Tag="Keyboards" AutomationProperties.Name="Keyboards">
+                <ListBoxItem Tag="Keyboards" AutomationProperties.Name="Keyboards &amp; mice">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Style="{StaticResource Icon}" Text="&#xE765;" />
-                        <TextBlock Text="Keyboards" Margin="14,0,0,0" FontSize="14" VerticalAlignment="Center" />
+                        <TextBlock Text="Keyboards &amp; mice" Margin="14,0,0,0" FontSize="14" VerticalAlignment="Center" />
                     </StackPanel>
                 </ListBoxItem>
                 <ListBoxItem Tag="Test" AutomationProperties.Name="Test keys">
@@ -238,7 +238,7 @@
                         <StackPanel>
                             <TextBlock Style="{StaticResource PageTitle}" Text="Shortcuts" />
                             <TextBlock Style="{StaticResource PageSubtitle}"
-                                       Text="Give any key or Fn combination a new job, on every keyboard or just one." />
+                                       Text="Give any key, Fn combination or mouse button a new job, on every keyboard and mouse or just one." />
                         </StackPanel>
                     </DockPanel>
 
@@ -311,9 +311,9 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <StackPanel Margin="0,0,6,20">
-                        <TextBlock Style="{StaticResource PageTitle}" Text="Keyboards" />
+                        <TextBlock Style="{StaticResource PageTitle}" Text="Keyboards &amp; mice" />
                         <TextBlock Style="{StaticResource PageSubtitle}"
-                                   Text="Everything that can send keys to this PC. Press a key and its card lights up." />
+                                   Text="Everything that can send keys or mouse buttons to this PC. Press a key and its card lights up." />
                     </StackPanel>
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="0,0,6,24">
                         <StackPanel>
@@ -323,7 +323,7 @@
                                     <TextBlock Style="{StaticResource Icon}" Text="&#xE946;" Margin="0,1,12,0" VerticalAlignment="Top"
                                                Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
                                     <TextBlock Style="{StaticResource Body}"
-                                               Text="A laptop's own keys, including its Fn hotkeys, count as one built-in keyboard. Receivers are mouse dongles that can also send keys. To give a keyboard its own shortcuts, pick it in a shortcut's Keyboard box." />
+                                               Text="A laptop's own keys, including its Fn hotkeys, count as one built-in keyboard, and its touchpad isn't listed. Some mice (and their dongles) send keys too. To give a keyboard or mouse its own shortcuts, pick it in a shortcut's Keyboard or Mouse box." />
                                 </DockPanel>
                             </Border>
                         </StackPanel>
@@ -347,7 +347,7 @@
                         <StackPanel>
                             <TextBlock Style="{StaticResource PageTitle}" Text="Test keys" />
                             <TextBlock Style="{StaticResource PageSubtitle}"
-                                       Text="Press any key or Fn combination to see what it sends and which keyboard it came from." />
+                                       Text="Press any key, Fn combination or mouse button to see what it sends and where it came from." />
                         </StackPanel>
                     </DockPanel>
                     <Border Grid.Row="1" Style="{StaticResource InfoBar}" Margin="0,18,6,12">
@@ -465,6 +465,14 @@
                         <Expander Header="Can the same key do different things on different keyboards?" Margin="0,0,0,4" HorizontalAlignment="Stretch">
                             <TextBlock Style="{StaticResource Body}" Margin="4,4,4,8"
                                        Text="Yes. Pick a keyboard in the shortcut's Keyboard box. Windows only says which keyboard a key came from when it's released, so a one-keyboard shortcut on an ordinary key runs when you let go. On the other keyboards the key keeps its normal job (also on release, without auto-repeat). Media keys like volume or Mail react right away." />
+                        </Expander>
+                        <Expander Header="Can I use my mouse buttons?" Margin="0,0,0,4" HorizontalAlignment="Stretch">
+                            <TextBlock Style="{StaticResource Body}" Margin="4,4,4,8"
+                                       Text="Yes: the middle button (wheel click), the two side buttons and tilting the wheel left or right, on their own or with Ctrl, Shift, Alt, Win or your KeyLayer Fn key. A shortcut can work with every mouse or just one. Left and right click are left alone. If your mouse's own software gives a button a different job, KeyLayer sees what that software sends instead." />
+                        </Expander>
+                        <Expander Header="My mouse has more buttons" Margin="0,0,0,4" HorizontalAlignment="Stretch">
+                            <TextBlock Style="{StaticResource Body}" Margin="4,4,4,8"
+                                       Text="Windows only knows five mouse buttons and the wheel. Extra buttons reach it as keys, sent by the mouse itself or by its own app: press one while recording a shortcut and KeyLayer catches that key. To keep the key's normal job on your keyboard, pick the mouse (or its receiver) in the Keyboard box. If a button sends nothing at all, give it a key no keyboard has in the mouse's own app, like F13 to F24, then give that key a shortcut here." />
                         </Expander>
                         <Expander Header="A combination sends an ordinary key like F5" Margin="0,0,0,4" HorizontalAlignment="Stretch">
                             <TextBlock Style="{StaticResource Body}" Margin="4,4,4,8"

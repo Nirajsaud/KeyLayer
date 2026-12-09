@@ -21,7 +21,24 @@ internal static unsafe class Native
         public nuint dwExtraInfo;
     }
 
+    /// <summary>A low-level hook procedure. The mouse hook has the same shape.</summary>
     public delegate nint LowLevelKeyboardProc(int nCode, nint wParam, nint lParam);
+
+    // ---- Low-level mouse hook (only button presses and the tilt wheel are looked at) ----
+
+    public const int WH_MOUSE_LL = 14;
+    public const int WM_MBUTTONDOWN = 0x0207, WM_MBUTTONUP = 0x0208, WM_XBUTTONDOWN = 0x020B, WM_XBUTTONUP = 0x020C;
+    public const int WM_MOUSEHWHEEL = 0x020E; // the wheel tilted (or scrolled) sideways, by the amount in mouseData's high word
+    public const uint XBUTTON1 = 1, XBUTTON2 = 2; // which side button, in the high word of mouseData
+    public const uint LLMHF_INJECTED = 0x01;      // sent by a program, not the mouse
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MSLLHOOKSTRUCT
+    {
+        public int x, y;
+        public uint mouseData, flags, time;
+        public nuint dwExtraInfo;
+    }
 
     [DllImport("user32.dll", SetLastError = true)]
     public static extern nint SetWindowsHookEx(int idHook, LowLevelKeyboardProc lpfn, nint hMod, uint dwThreadId);
@@ -94,7 +111,11 @@ internal static unsafe class Native
     public const uint RIM_TYPEMOUSE = 0, RIM_TYPEKEYBOARD = 1, RIM_TYPEHID = 2;
     public const uint RID_INPUT = 0x10000003;
     public const uint RIDI_PREPARSEDDATA = 0x20000005, RIDI_DEVICENAME = 0x20000007, RIDI_DEVICEINFO = 0x2000000b;
-    public const uint RIDEV_INPUTSINK = 0x00000100, RIDEV_DEVNOTIFY = 0x00002000;
+    public const uint RIDEV_REMOVE = 0x00000001, RIDEV_INPUTSINK = 0x00000100, RIDEV_DEVNOTIFY = 0x00002000;
+
+    // Raw mouse input: which buttons went down (RAWMOUSE.usButtonFlags), and the sideways wheel.
+    public const ushort RI_MOUSE_MIDDLE_BUTTON_DOWN = 0x0010, RI_MOUSE_BUTTON_4_DOWN = 0x0040, RI_MOUSE_BUTTON_5_DOWN = 0x0100,
+                        RI_MOUSE_HWHEEL = 0x0800;
 
     [StructLayout(LayoutKind.Sequential)]
     public struct RAWINPUTDEVICE

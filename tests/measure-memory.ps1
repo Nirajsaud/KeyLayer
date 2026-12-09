@@ -16,7 +16,7 @@ Mem "1. In the tray (window never opened)"
 
 Start-Process $Exe            # a second launch shows the window
 Start-Sleep -Seconds 3
-foreach ($page in 'Keyboards', 'Test keys', 'Settings', 'Shortcuts') {
+foreach ($page in 'Keyboards & mice', 'Test keys', 'Settings', 'Shortcuts') {
     & $Drive -ProcessId $app.Id -Window "KeyLayer" -Action select -Name $page | Out-Null
     Start-Sleep -Milliseconds 700
 }
