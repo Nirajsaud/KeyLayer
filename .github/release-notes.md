@@ -10,6 +10,21 @@
 run it. Click **More info**, then **Run anyway**. KeyLayer is open source and sends nothing anywhere; see the
 [README](https://github.com/Nirajsaud/KeyLayer#privacy) for what it does with your key presses.
 
+## What's new in 1.3.2
+
+Fixes, all worth having:
+
+- **Updating:** the installer closes a running KeyLayer first, so an update goes through while it's in the tray.
+- **Your shortcuts are safer:** KeyLayer keeps backups of its settings. If the file gets damaged, it goes back to the last
+  good backup, keeps the damaged file and tells you.
+- **No more stuck keys:** a shortcut on Shift, Ctrl, Alt or Win doesn't leave it held down, and the KeyLayer Fn key isn't
+  stuck after the lock screen or an administrator prompt.
+- **Typing and pasting:** two texts started right after each other no longer mix, and your clipboard is put back after
+  pasting twice in a row.
+- **Easier to read:** the grey text in the light theme is darker.
+- **The window** always fits your screen and opens where you left it.
+- The shortcut editor keeps warning you that saving will replace another shortcut, also after you cancel recording a key.
+
 ## What's new in 1.3.1
 
 - **A logo of its own:** KeyLayer has a new logo, a Fn key in front of a mouse, for the two things it works with. You'll see
