@@ -5,10 +5,13 @@
   </picture>
 </h1>
 
-Custom shortcuts for every keyboard on your Windows PC, including the Fn keys that never seemed to do anything.
+KeyLayer is a free, open source keyboard remapper for Windows. It gives every keyboard its own custom shortcuts,
+including the Fn keys that never seemed to do anything.
 
 Got a laptop keyboard and an external one? Each can have its own shortcuts. No Fn key? Pick a key to act as one.
 Your mouse's middle and side buttons and its tilt wheel can run shortcuts too, on every mouse or just one.
+
+![The KeyLayer window listing shortcuts, such as Caps Lock + Y to open YouTube and Mouse Back to press Ctrl + Shift + T](assets/screenshot-shortcuts.webp)
 
 ## Download
 
@@ -231,6 +234,11 @@ git push origin v1.2.0
 The workflow builds the installer (from [`installer/KeyLayer.iss`](installer/KeyLayer.iss), with
 [Inno Setup](https://jrsoftware.org/isinfo.php)) and the other downloads, checks that the app starts and that it
 installs and uninstalls cleanly, and publishes everything with checksums.
+
+## More about KeyLayer
+
+- [How I designed and built it](https://nirajsaud.com.np/work/keylayer/story)
+- [How it compares with other apps](https://nirajsaud.com.np/work/keylayer/story#ch-others)
 
 ## License
 
