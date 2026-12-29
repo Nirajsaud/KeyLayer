@@ -157,7 +157,7 @@ internal sealed unsafe partial class InputEngine
             {
                 tiltRepeatTick = Environment.TickCount + (int)RepeatIntervalMs;
                 if (h.Release == KeyRelease.Unhold) Post(() => InputSender.Repeat(fired.Action.ShortcutVk));
-                else Fire(fired, mask: false);
+                else Fire(fired, mask: false, repeat: true);
             }
             return h.Blocked;
         }
@@ -261,7 +261,7 @@ internal sealed unsafe partial class InputEngine
             return;
         }
         if (h.Release == KeyRelease.Unhold) Post(() => InputSender.Repeat(m.Action.ShortcutVk));
-        else Fire(m, mask: false);
+        else Fire(m, mask: false, repeat: true);
         Native.SetTimer(window!.Handle, MouseRepeatTimer, RepeatIntervalMs, 0);
     }
 }

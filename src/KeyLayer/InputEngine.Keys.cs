@@ -23,12 +23,12 @@ internal sealed unsafe partial class InputEngine
     // After sleep or unlocking, put the hook back to be safe (these run on a system thread).
     void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
     {
-        if (e.Mode == PowerModes.Resume) Post(InstallHook);
+        if (e.Mode == PowerModes.Resume) Post(() => { InstallHook(); ForgetHeldKeysSoon(); });
     }
 
     void OnSessionSwitch(object? sender, SessionSwitchEventArgs e)
     {
-        if (e.Reason == SessionSwitchReason.SessionUnlock) Post(InstallHook);
+        if (e.Reason == SessionSwitchReason.SessionUnlock) Post(() => { InstallHook(); ForgetHeldKeysSoon(); });
     }
 
     nint HookCallback(int nCode, nint wParam, nint lParam)
@@ -42,8 +42,11 @@ internal sealed unsafe partial class InputEngine
                 if (k.dwExtraInfo != InputSender.Marker)
                 {
                     bool down = wParam == Native.WM_KEYDOWN || wParam == Native.WM_SYSKEYDOWN;
-                    InputSender.NotePhysical((int)k.vkCode, down);
-                    if (down ? OnKeyDown(k) : OnKeyUp(k)) return 1;
+                    bool swallow = down ? OnKeyDown(k) : OnKeyUp(k);
+                    // A modifier we swallowed never went down for Windows, and its release will be swallowed too: it
+                    // doesn't count as held, or it would be pressed down after the action and stay down.
+                    InputSender.NotePhysical((int)k.vkCode, down && !swallow);
+                    if (swallow) return 1;
                 }
             }
             catch
@@ -69,7 +72,7 @@ internal sealed unsafe partial class InputEngine
             if (previous.Fired is { } m)
             {
                 if (previous.Release == KeyRelease.Unhold) Post(() => InputSender.Repeat(m.Action.ShortcutVk));
-                else if (m.RepeatWhileHeld && !Paused) Fire(m, mask: false);
+                else if (m.RepeatWhileHeld && !Paused) Fire(m, mask: false, repeat: true);
             }
             return previous.Blocked;
         }

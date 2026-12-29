@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
 using System.Windows.Shapes;
@@ -50,8 +51,60 @@ internal partial class MainWindow : Window
         UpdatePaused();
     }
 
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        PlaceWindow();
+    }
+
+    /// <summary>
+    /// Puts the window where it was last time, or in the middle of the screen with the mouse, and never larger than
+    /// that screen: WPF would happily push the title bar off the top.
+    /// </summary>
+    void PlaceWindow()
+    {
+        var handle = new WindowInteropHelper(this).Handle;
+        var saved = app.Config.Window is { Width: > 0, Height: > 0 } place ? place : null;
+        var last = saved is null ? default : new System.Drawing.Rectangle(saved.Left, saved.Top, saved.Width, saved.Height);
+        if (!System.Windows.Forms.Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(last))) saved = null; // that screen is gone
+        var screen = saved is null
+            ? System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position)
+            : System.Windows.Forms.Screen.FromRectangle(last);
+        var area = screen.WorkingArea;
+
+        // Move there first: the window then takes on that screen's scaling, which its size depends on.
+        const uint flags = Native.SWP_NOZORDER | Native.SWP_NOACTIVATE;
+        Native.SetWindowPos(handle, 0, area.Left, area.Top, 0, 0, flags | Native.SWP_NOSIZE);
+        double scale = Native.GetDpiForWindow(handle) / 96.0;
+        MinWidth = Math.Min(MinWidth, area.Width / scale);
+        MinHeight = Math.Min(MinHeight, area.Height / scale);
+
+        // Windows counts an invisible border in a window's size, so a window along the edge reaches a little past it.
+        int border = saved is null ? 0 : (int)(8 * scale);
+        int width = Math.Min(saved?.Width ?? (int)(Width * scale), area.Width + 2 * border);
+        int height = Math.Min(saved?.Height ?? (int)(Height * scale), area.Height + border);
+        int left = saved is null ? area.Left + (area.Width - width) / 2 : Math.Clamp(saved.Left, area.Left - border, area.Right + border - width);
+        int top = saved is null ? area.Top + (area.Height - height) / 2 : Math.Clamp(saved.Top, area.Top, area.Bottom + border - height);
+        Native.SetWindowPos(handle, 0, left, top, width, height, flags);
+        if (saved is { Maximized: true }) WindowState = WindowState.Maximized;
+    }
+
+    WindowPlace? CurrentPlace()
+    {
+        var r = RestoreBounds; // also when maximized or minimized: the size to go back to
+        if (r.IsEmpty) return app.Config.Window;
+        double scale = Native.GetDpiForWindow(new WindowInteropHelper(this).Handle) / 96.0;
+        return new WindowPlace((int)Math.Round(r.Left * scale), (int)Math.Round(r.Top * scale),
+                               (int)Math.Round(r.Width * scale), (int)Math.Round(r.Height * scale),
+                               WindowState == WindowState.Maximized);
+    }
+
     protected override void OnClosing(CancelEventArgs e)
     {
+        var place = CurrentPlace();
+        bool save = place != app.Config.Window;
+        app.Config.Window = place;
+
         // Closing the window keeps KeyLayer running in the tray. The window itself goes, to free its memory;
         // opening KeyLayer again builds a new one.
         if (!app.Quitting && !app.Config.TrayTipShown)
@@ -60,7 +113,15 @@ internal partial class MainWindow : Window
                 "Your shortcuts keep working in the background. Right-click the tray icon to quit.",
                 System.Windows.Forms.ToolTipIcon.Info);
             app.Config.TrayTipShown = true;
-            app.SaveConfig();
+            save = true;
+        }
+        try
+        {
+            if (save) app.SaveConfig();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Only the window's place would be lost, and the window has to finish closing.
         }
 
         activityTimer.Stop();

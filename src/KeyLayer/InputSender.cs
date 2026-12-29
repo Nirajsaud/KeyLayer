@@ -117,40 +117,119 @@ internal static class InputSender
         };
     }
 
+    const int PasteMs = 700; // the app reads the clipboard after the keys arrive (remote desktop fetches it over the network)
+
+    static readonly Lock pasteLock = new();
+    static System.Windows.Forms.DataObject? clipboardBefore; // what the user had on the clipboard (null: nothing)
+    static string? pasted;                                   // our text, from pasting it until the clipboard is put back
+    static int pasteCount, pasteTick;
+
     /// <summary>
-    /// Pastes text with Ctrl + V, then puts back what was on the clipboard before. The pasted text is kept out of
-    /// clipboard history and cloud clipboard.
+    /// Pastes text with Ctrl + V, and shortly after puts back what was on the clipboard before. The pasted text is
+    /// kept out of clipboard history and cloud clipboard.
     /// </summary>
     public static void Paste(string text)
     {
-        // The clipboard needs a single-threaded apartment; actions run on the thread pool.
         Exception? error = null;
-        var thread = new Thread(() =>
+        OnClipboardThread(() =>
         {
             try { PasteNow(text); }
             catch (Exception ex) { error = ex; }
-        });
+        }).Join();
+        if (error is not null) throw error;
+    }
+
+    /// <summary>The clipboard needs a single-threaded apartment; actions run on the thread pool.</summary>
+    static Thread OnClipboardThread(ThreadStart work)
+    {
+        var thread = new Thread(work);
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        thread.Join();
-        if (error is not null) throw error;
+        return thread;
     }
 
     static void PasteNow(string text)
     {
-        var saved = SaveClipboard();
+        // Another text went out a moment ago: give the app time to read it before replacing it.
+        int wait;
+        lock (pasteLock) wait = pasted is null || pasted == text ? 0 : PasteMs - (Environment.TickCount - pasteTick);
+        if (wait > 0) Thread.Sleep(wait);
+
+        lock (pasteLock)
+        {
+            // Pasting again before the clipboard was put back: what's on it now is ours, not the user's.
+            if (pasted is null || ClipboardHolds(pasted) == false) clipboardBefore = SaveClipboard();
+            SetClipboard(text); // if this fails, an earlier paste still puts the clipboard back
+            pasted = text;
+            int paste = ++pasteCount;
+            try
+            {
+                Shortcut(KeyNames.Ctrl, 'V');
+            }
+            finally
+            {
+                pasteTick = Environment.TickCount;
+                OnClipboardThread(() =>
+                {
+                    Thread.Sleep(PasteMs);
+                    PutClipboardBack(paste);
+                });
+            }
+        }
+    }
+
+    static void PutClipboardBack(int paste)
+    {
+        lock (pasteLock)
+        {
+            if (paste != pasteCount) return; // pasted again since: that one puts it back
+            try
+            {
+                // Something else on it by now was copied by the user: leave it.
+                if (ClipboardHolds(pasted!) == false) return;
+                if (clipboardBefore is not null) System.Windows.Forms.Clipboard.SetDataObject(clipboardBefore, true, 5, 50);
+                else System.Windows.Forms.Clipboard.Clear();
+            }
+            catch
+            {
+                // Another program keeps the clipboard busy.
+            }
+            finally
+            {
+                pasted = null;
+                clipboardBefore = null;
+            }
+        }
+    }
+
+    /// <summary>Is this text on the clipboard? Null when another program keeps it busy, so there's no telling.</summary>
+    static bool? ClipboardHolds(string text)
+    {
+        const System.Windows.Forms.TextDataFormat format = System.Windows.Forms.TextDataFormat.UnicodeText;
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            try
+            {
+                string now = System.Windows.Forms.Clipboard.GetText(format);
+                if (now.Length > 0 || !System.Windows.Forms.Clipboard.ContainsText(format)) return now == text;
+            }
+            catch (ExternalException)
+            {
+                // Busy: try again.
+            }
+            Thread.Sleep(50);
+        }
+        return null;
+    }
+
+    static void SetClipboard(string text)
+    {
         var data = new System.Windows.Forms.DataObject();
         data.SetText(text, System.Windows.Forms.TextDataFormat.UnicodeText);
         data.SetData("ExcludeClipboardContentFromMonitorProcessing", new MemoryStream([0]));
         data.SetData("CanIncludeInClipboardHistory", new MemoryStream(BitConverter.GetBytes(0)));
         data.SetData("CanUploadToCloudClipboard", new MemoryStream(BitConverter.GetBytes(0)));
         System.Windows.Forms.Clipboard.SetDataObject(data, true, 5, 50);
-
-        Shortcut(KeyNames.Ctrl, 'V');
-        Thread.Sleep(700); // the app reads the clipboard after the keys arrive (remote desktop fetches it over the network)
-
-        if (saved is not null) System.Windows.Forms.Clipboard.SetDataObject(saved, true, 5, 50);
-        else System.Windows.Forms.Clipboard.Clear();
     }
 
     /// <summary>A copy of everything on the clipboard that can be read back, or null when it's empty.</summary>
@@ -228,13 +307,19 @@ internal static class InputSender
         else Interlocked.And(ref physicalModifiers, ~(1 << bit));
     }
 
+    /// <summary>Forgets which modifiers are held, when their releases may have been missed.</summary>
+    public static void ForgetPhysical() => Interlocked.Exchange(ref physicalModifiers, 0);
+
+    /// <summary>Is this key down, as far as Windows knows?</summary>
+    public static bool IsDown(int vk) => (Native.GetAsyncKeyState(vk) & 0x8000) != 0;
+
     /// <summary>
     /// Lifts modifier keys that are still held (e.g. from the triggering combo), except the ones in
     /// <paramref name="keep"/>, so they don't mix into what we are about to send. Returns the keys it lifted.
     /// </summary>
     public static List<int> ReleaseHeldModifiers(int keep)
     {
-        var lifted = modifierVks.Where(vk => (Native.GetAsyncKeyState(vk) & 0x8000) != 0 && (keep & KeyNames.ModFlag(vk)) == 0).ToList();
+        var lifted = modifierVks.Where(vk => IsDown(vk) && (keep & KeyNames.ModFlag(vk)) == 0).ToList();
         if (lifted.Count == 0) return lifted;
         Send([Key(VK_MASK, up: false), Key(VK_MASK, up: true), .. lifted.Select(vk => Key(vk, up: true))]);
         return lifted;

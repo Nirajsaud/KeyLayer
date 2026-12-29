@@ -91,11 +91,26 @@ internal static class ActionRunner
         }
     }
 
+    /// <summary>
+    /// Does this action press keys that could mix with another action's? (Not the media and volume keys: each is a
+    /// single tap, and shouldn't wait for a long text to be typed.)
+    /// </summary>
+    public static bool PressesKeys(ActionSpec a) => a.Type switch
+    {
+        ActionType.SendShortcut or ActionType.TypeText or ActionType.HoldKey => true,
+        ActionType.BuiltIn => a.BuiltIn is BuiltInAction.ShowDesktop or BuiltInAction.TaskView or BuiltInAction.Screenshot
+            or BuiltInAction.ClipboardHistory or BuiltInAction.EmojiPanel or BuiltInAction.MinimizeWindow or BuiltInAction.CloseWindow
+            or BuiltInAction.PreviousDesktop or BuiltInAction.NextDesktop or BuiltInAction.TaskManager,
+        _ => false,
+    };
+
     static void SendShortcut(int mods, int vk)
     {
+        // Shortcut lets go of the modifiers it presses, so the ones that were already down go back down after it.
+        var alreadyDown = InputSender.ModifierVks(mods).Where(InputSender.IsDown).ToList();
         var lifted = InputSender.ReleaseHeldModifiers(mods);
         try { InputSender.Shortcut(mods, vk); }
-        finally { InputSender.RestoreModifiers([.. lifted, .. InputSender.ModifierVks(mods)]); }
+        finally { InputSender.RestoreModifiers([.. lifted, .. alreadyDown]); }
     }
 
     static void RunBuiltIn(BuiltInAction action)

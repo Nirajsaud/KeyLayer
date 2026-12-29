@@ -84,6 +84,26 @@ internal static unsafe class Native
     [DllImport("user32.dll")] public static extern bool IsIconic(nint hWnd);
     [DllImport("kernel32.dll")] public static extern bool SetProcessWorkingSetSize(nint process, nint minimum, nint maximum);
 
+    // ---- Desktops: the lock screen and administrator prompts have their own ----
+
+    public const uint EVENT_SYSTEM_DESKTOPSWITCH = 0x0020, WINEVENT_OUTOFCONTEXT = 0, DESKTOP_READOBJECTS = 0x0001;
+
+    public delegate void WinEventProc(nint hook, uint eventId, nint hWnd, int objectId, int childId, uint thread, uint time);
+
+    [DllImport("user32.dll")]
+    public static extern nint SetWinEventHook(uint eventMin, uint eventMax, nint module, WinEventProc callback, uint process, uint thread, uint flags);
+
+    [DllImport("user32.dll")] public static extern bool UnhookWinEvent(nint hook);
+    [DllImport("user32.dll")] public static extern nint OpenInputDesktop(uint flags, bool inherit, uint access);
+    [DllImport("user32.dll")] public static extern bool CloseDesktop(nint desktop);
+
+    // ---- Placing the window, in screen pixels ----
+
+    public const uint SWP_NOSIZE = 0x0001, SWP_NOZORDER = 0x0004, SWP_NOACTIVATE = 0x0010;
+
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(nint hWnd, nint after, int x, int y, int width, int height, uint flags);
+    [DllImport("user32.dll")] public static extern uint GetDpiForWindow(nint hWnd);
+
     // ---- Windows and the apps they belong to ----
 
     public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;

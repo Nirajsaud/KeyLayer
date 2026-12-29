@@ -20,14 +20,15 @@ dotnet publish src/KeyLayer/KeyLayer.csproj -c Release -r win-x64 --self-contain
 powershell -ExecutionPolicy Bypass -File tests\run-all.ps1
 ```
 
-It ends with `All 7 test groups passed.` or shows the full output of whatever failed.
+It ends with `All 8 test groups passed.` or shows the full output of whatever failed.
 
 ## What each one checks
 
 | Script | Checks |
 |---|---|
-| `test-features.ps1` | Repeat while held · act as another key (and that it's let go when KeyLayer comes to the front) · the three typing methods, including putting your clipboard back after pasting · shortcuts off in a store app (Calculator) |
-| `test-modifiers-and-fn.ps1` | Holding Ctrl and running a shortcut twice · the KeyLayer Fn key behaving like a normal key in an app where shortcuts are off · the Fn key never getting stuck when KeyLayer's window comes to the front |
+| `test-features.ps1` | Repeat while held · act as another key (and that it's let go when KeyLayer comes to the front) · the three typing methods, including putting your clipboard back after pasting · two texts in a row not mixing · shortcuts off in a store app (Calculator) |
+| `test-modifiers-and-fn.ps1` | Holding Ctrl and running a shortcut twice · the KeyLayer Fn key behaving like a normal key in an app where shortcuts are off · the Fn key never getting stuck when KeyLayer's window comes to the front · a shortcut on Shift itself not leaving Shift down |
+| `test-settings.ps1` | A damaged settings file (kept, and the backup used instead) · a settings file another program has open (left alone) · the window fitting its screen, and coming back where it was |
 | `test-app-exclusions.ps1` | Shortcuts off in every app on the list, or for one shortcut only, and still running everywhere else (run with and without `-NoGlobal`) |
 | `test-editor.ps1` | Shortcuts don't run while you type in the shortcut editor, but do in the main window and in other apps |
 | `test-fn-and-keyboards.ps1` | Any-keyboard shortcuts and KeyLayer Fn key shortcuts run; one-keyboard shortcuts (KeyLayer Fn combinations too) leave keys from other sources alone; Scroll Lock tapped alone still toggles |

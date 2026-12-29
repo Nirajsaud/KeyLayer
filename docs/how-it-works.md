@@ -21,7 +21,8 @@ flowchart LR
   while it's open, so the tray app stays at a few MB.
 - **`InputEngine`** runs on its own thread with a message loop. Every key press goes through it. Keeping it off the
   UI thread means a busy window can never make typing lag.
-- **`ActionRunner`** carries out a shortcut's action on a thread-pool thread, never on the input thread.
+- **`ActionRunner`** carries out a shortcut's action on a thread-pool thread, never on the input thread. Actions that
+  press keys or type run one after another, so their keys never mix.
 - **`MainWindow`** and **`ShortcutEditor`** are the UI (WPF with the Windows 11 look).
 
 ## Where things are
@@ -29,7 +30,7 @@ flowchart LR
 | File | What's in it |
 |---|---|
 | `Program.cs`, `App.xaml.cs` | Start-up, one-copy-only, tray icon, start with Windows, freeing memory when the window closes |
-| `Models.cs` | Shortcuts, triggers, actions and the settings file (`%APPDATA%\KeyLayer\config.json`) |
+| `Models.cs` | Shortcuts, triggers, actions and the settings file (`%APPDATA%\KeyLayer\config.json`) with its backups (`config-backups`) |
 | `InputEngine.cs` | The engine's state, its thread and message loop, timers, diagnostics |
 | `InputEngine.Keys.cs` | The keyboard hook: deciding what happens to each key press |
 | `InputEngine.RawInput.cs` | Raw input: which keyboard a key came from; keys while KeyLayer's own window is active |
@@ -96,6 +97,10 @@ normal job.
 If a hook ever takes too long to answer, Windows silently removes it. KeyLayer notices when real key presses arrive
 through raw input that the hook never saw, and installs the hook again (`InstallHook`). It also does this after sleep
 and unlocking.
+
+The hook isn't called on the lock screen, Ctrl + Alt + Del or an administrator prompt either: Windows puts those on a
+desktop of their own. A key let go there would seem held for ever, so held keys are forgotten when the user is back
+(`WatchDesktopSwitches`, `ForgetHeldKeys`).
 
 ### 5. Mouse buttons aren't keys, and a mouse hook sees every move
 

@@ -33,6 +33,9 @@ $config = @"
     { "Name": "type keys", "Enabled": true, "BlockOriginal": true,
       "Trigger": { "Kind": "Key", "Vk": 130, "Modifiers": 0, "Description": "F19" },
       "Action": { "Type": "TypeText", "Text": "Key@Test 1", "TypeMethod": "Keys" } },
+    { "Name": "type more keys", "Enabled": true, "BlockOriginal": true,
+      "Trigger": { "Kind": "Key", "Vk": 127, "Modifiers": 0, "Description": "F16" },
+      "Action": { "Type": "TypeText", "Text": "one after the other, ", "TypeMethod": "Keys" } },
     { "Name": "type paste", "Enabled": true, "BlockOriginal": true,
       "Trigger": { "Kind": "Key", "Vk": 129, "Modifiers": 0, "Description": "F18" },
       "Action": { "Type": "TypeText", "Text": "Pasted \u00e9 text", "TypeMethod": "Paste" } },
@@ -133,10 +136,10 @@ $leaked = Count '85v'
 [FT]::Send(0x84, $false); [FT]::Pump(150)
 $ctrlHeld = [FT]::Down(0x11)
 [FT]::Front($app.MainWindowHandle)
-$ctrlAfterSwitch = [FT]::Down(0x11)
+$ctrlAfterSwitch = [FT]::Down(0x11); $inFront = [FT]::GetForegroundWindow() -eq $app.MainWindowHandle
 [FT]::Send(0x84, $true)
 [FT]::Front($form.Handle); $box.Focus() | Out-Null
-"Stuck-key safety       : Ctrl held={0}, released when KeyLayer came to the front={1}  => {2}" -f $ctrlHeld, (-not $ctrlAfterSwitch), (Result ($ctrlHeld -and -not $ctrlAfterSwitch))
+"Stuck-key safety       : Ctrl held={0}, KeyLayer in front={1}, released then={2}  => {3}" -f $ctrlHeld, $inFront, (-not $ctrlAfterSwitch), (Result ($ctrlHeld -and -not $ctrlAfterSwitch))
 
 # ---- typing methods
 $box.Clear(); [FT]::Tap(0x83); [FT]::Pump(800); $t1 = $box.Text
@@ -145,6 +148,15 @@ $box.Clear(); [FT]::Tap(0x82); [FT]::Pump(1500); $t2 = $box.Text
 "Type: key presses      : '{0}'  => {1}" -f $t2, (Result ($t2 -eq 'Key@Test 1'))
 $box.Clear(); [FT]::Tap(0x81); [FT]::Pump(2500); $t3 = $box.Text; $clip = Get-Clipboard
 "Type: paste            : '{0}', clipboard put back='{1}'  => {2}" -f $t3, $clip, (Result ($t3 -eq "Pasted $([char]0xe9) text" -and $clip -eq 'ORIGINAL CLIPBOARD'))
+
+# ---- two texts right after each other: one after the other, never mixed, and the clipboard put back
+$box.Clear(); [FT]::Tap(0x7F); [FT]::Tap(0x83); [FT]::Pump(2000); $t4 = $box.Text
+"Type: two at once      : '{0}'  => {1}" -f $t4, (Result ($t4 -eq 'one after the other, Hi there!'))
+$box.Clear(); [FT]::Tap(0x81); [FT]::Tap(0x81); [FT]::Pump(2500); $t5 = $box.Text; $clip = Get-Clipboard
+$once = "Pasted $([char]0xe9) text"
+"Paste: twice in a row  : '{0}', clipboard put back='{1}'  => {2}" -f $t5, $clip, (Result ($t5 -eq "$once$once" -and $clip -eq 'ORIGINAL CLIPBOARD'))
+$box.Clear(); [FT]::Tap(0x81); [FT]::Pump(150); Set-Clipboard -Value 'COPIED MEANWHILE'; [FT]::Pump(1500); $clip = Get-Clipboard
+"Paste: copied meanwhile: clipboard='{0}'  => {1}" -f $clip, (Result ($clip -eq 'COPIED MEANWHILE'))
 
 # ---- store app: shortcuts off in Calculator
 $calcWin = [FT]::FindWindow([NullString]::Value, 'Calculator')

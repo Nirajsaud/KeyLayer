@@ -99,7 +99,10 @@ internal sealed unsafe partial class InputEngine
         // the hook (it does that, without telling, to a hook that once answered too slowly): put it back.
         int now = Environment.TickCount;
         if (down && handle != 0 && now - lastHookTick > HookSilentMs && now - lastHookInstallTick > HookSilentMs)
+        {
             InstallHook();
+            ForgetHeldKeys(); // it may have missed releases too
+        }
 
         int vk = KeyNames.Normalize(rawVk);
         string name = keyboard is not null ? NameOf(keyboard) : handle == 0 ? FromSoftware : "Unknown keyboard";

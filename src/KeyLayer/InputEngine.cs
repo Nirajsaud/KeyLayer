@@ -41,7 +41,7 @@ internal sealed unsafe partial class InputEngine : IDisposable
 {
     const int WM_RUN_QUEUE = Native.WM_APP + 1;
     const nuint SettleTimer = 1, CaptureTimeoutTimer = 2, DeviceTimer = 3, ResolveTimer = 4, RepeatTimer = 5, MouseRepeatTimer = 6,
-                TiltTimer = 7;
+                TiltTimer = 7, ForgetTimer = 8;
     const int MaxRepeatMs = 30000;        // a held signal or mouse button repeats its shortcut for at most this long
     const int SettleMs = 350;             // after the first signal of a capture, wait for related ones (key + HID often both arrive)
     const int CaptureReleaseMs = 4000;    // how long a capture waits for the key's release to learn its keyboard
@@ -269,9 +269,30 @@ internal sealed unsafe partial class InputEngine : IDisposable
 
     void Raise(ObservedInput o) => ui.Post(_ => Observed?.Invoke(o), null);
 
-    void Fire(Mapping m, bool mask)
+    readonly ActionQueue keyActions = new();
+    readonly List<Mapping> running = []; // shortcuts started and not finished yet (locked: several threads use it)
+
+    /// <summary>
+    /// Runs a shortcut's action away from this thread. Actions that press keys run one after another, or their keys
+    /// would mix. A <paramref name="repeat"/> is skipped while the last run is still busy, so nothing piles up and
+    /// keeps going after the key is let go.
+    /// </summary>
+    void Fire(Mapping m, bool mask, bool repeat = false)
     {
-        ThreadPool.QueueUserWorkItem(_ =>
+        lock (running)
+        {
+            if (repeat && running.Contains(m)) return;
+            running.Add(m);
+        }
+        if (ActionRunner.PressesKeys(m.Action))
+        {
+            // The action may have to wait its turn, but Win or Alt may be let go before that: mask it now too.
+            if (mask) Post(InputSender.Mask);
+            keyActions.Add(Run);
+        }
+        else ThreadPool.QueueUserWorkItem(_ => Run());
+
+        void Run()
         {
             try
             {
@@ -283,14 +304,53 @@ internal sealed unsafe partial class InputEngine : IDisposable
             {
                 ui.Post(_ => ActionFailed?.Invoke(m, ex), null);
             }
-        });
+            finally
+            {
+                lock (running) running.Remove(m);
+            }
+        }
     }
 
-    /// <summary>Gives a swallowed key its normal job back.</summary>
-    static void Replay(int vk) => ThreadPool.QueueUserWorkItem(_ =>
+    readonly ActionQueue replays = new(); // its own queue: typing shouldn't wait for a shortcut's long text
+
+    /// <summary>Gives a swallowed key its normal job back, in the order the keys were pressed.</summary>
+    void Replay(int vk) => replays.Add(() =>
     {
         try { InputSender.Tap(vk); } catch { }
     });
+
+    /// <summary>Runs work one piece at a time, in order, on a thread pool thread (none is kept while idle).</summary>
+    sealed class ActionQueue
+    {
+        readonly Queue<Action> waiting = [];
+        bool busy;
+
+        public void Add(Action work)
+        {
+            lock (waiting)
+            {
+                waiting.Enqueue(work);
+                if (busy) return;
+                busy = true;
+            }
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                while (true)
+                {
+                    Action? next;
+                    lock (waiting)
+                    {
+                        if (!waiting.TryDequeue(out next))
+                        {
+                            busy = false;
+                            return;
+                        }
+                    }
+                    next();
+                }
+            });
+        }
+    }
 
     // ------------------------------------------------------------------ input thread
 
@@ -310,6 +370,7 @@ internal sealed unsafe partial class InputEngine : IDisposable
             RefreshDevices();
             SystemEvents.PowerModeChanged += OnPowerModeChanged;
             SystemEvents.SessionSwitch += OnSessionSwitch;
+            WatchDesktopSwitches();
         }
         catch (Exception ex)
         {
@@ -333,6 +394,7 @@ internal sealed unsafe partial class InputEngine : IDisposable
 
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         SystemEvents.SessionSwitch -= OnSessionSwitch;
+        if (desktopHook != 0) Native.UnhookWinEvent(desktopHook);
         if (hook != 0) Native.UnhookWindowsHookEx(hook);
         if (mouseHook != 0) Native.UnhookWindowsHookEx(mouseHook);
         window?.DestroyHandle();
@@ -367,6 +429,9 @@ internal sealed unsafe partial class InputEngine : IDisposable
                 break;
             case TiltTimer:
                 ReleaseTilt();
+                break;
+            case ForgetTimer:
+                OnForgetTick();
                 break;
         }
     }

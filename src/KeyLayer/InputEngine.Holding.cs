@@ -29,6 +29,51 @@ internal sealed unsafe partial class InputEngine
         StopHidHold();
     }
 
+    // ---- The lock screen, Ctrl+Alt+Del and administrator prompts are on a desktop of their own, where the hook isn't
+    // called. A key let go there would count as held for ever, so forget every held key when the user is back.
+
+    nint desktopHook;
+    Native.WinEventProc? desktopProc;
+    int forgetTries;
+
+    void WatchDesktopSwitches()
+    {
+        desktopProc = (_, _, _, _, _, _, _) => ForgetHeldKeysSoon();
+        desktopHook = Native.SetWinEventHook(Native.EVENT_SYSTEM_DESKTOPSWITCH, Native.EVENT_SYSTEM_DESKTOPSWITCH, 0, desktopProc,
+                                             0, 0, Native.WINEVENT_OUTOFCONTEXT);
+    }
+
+    /// <summary>Forgets held keys once the user's own desktop is in front (keys can't be let go on the other one).</summary>
+    void ForgetHeldKeysSoon()
+    {
+        forgetTries = 10;
+        OnForgetTick();
+    }
+
+    void OnForgetTick()
+    {
+        nint desktop = Native.OpenInputDesktop(0, false, Native.DESKTOP_READOBJECTS); // 0 on a desktop we may not use
+        if (desktop != 0)
+        {
+            Native.CloseDesktop(desktop);
+            Native.KillTimer(window!.Handle, ForgetTimer);
+            ForgetHeldKeys();
+        }
+        else if (--forgetTries > 0) Native.SetTimer(window!.Handle, ForgetTimer, 250, 0);
+        else Native.KillTimer(window!.Handle, ForgetTimer); // still away: coming back starts this again
+    }
+
+    void ForgetHeldKeys()
+    {
+        UnholdAll();
+        if (mouseRepeatVk != 0) StopMouseRepeat();
+        held.Clear();
+        rawHeld.Clear();
+        fnHeld = rawFnHeld = false;
+        InputSender.ForgetPhysical();
+        Post(UpdateMouseHook); // it may only have stayed for a held button
+    }
+
     /// <summary>A HID signal's shortcut that's held (acting as a key) or repeating until the signal is released.</summary>
     sealed record HidHold(HidDevice Device, Mapping Mapping, bool Holding, int Tick);
 
@@ -51,7 +96,7 @@ internal sealed unsafe partial class InputEngine
             Native.KillTimer(window!.Handle, RepeatTimer);
             return;
         }
-        Fire(h.Mapping, mask: false);
+        Fire(h.Mapping, mask: false, repeat: true);
         Native.SetTimer(window!.Handle, RepeatTimer, RepeatIntervalMs, 0);
     }
 

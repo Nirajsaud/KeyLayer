@@ -2,6 +2,7 @@ param([string]$Exe, [string]$Dir)
 # Checks three suspected engine bugs with simulated keys:
 #  A  holding Ctrl and pressing a Ctrl+F24 shortcut twice (action presses F13): does the 2nd press still run it?
 #  B  custom Fn key (Scroll Lock) while an excluded app (Character Map) is in front: does the app get the key-down?
+#  D  a shortcut on Shift itself that sends Shift + F15, held while it runs: is Shift stuck down afterwards?
 #  C  Fn key released while KeyLayer's own window is in front: is Fn stuck afterwards (plain F22 runs the Fn+F22 shortcut)?
 if (Get-Process KeyLayer -ErrorAction SilentlyContinue) { "KeyLayer is already running - not testing over it."; exit 1 }
 
@@ -15,7 +16,10 @@ $config = @"
       "Action": { "Type": "SendShortcut", "ShortcutVk": 124, "ShortcutMods": 0 } },
     { "Name": "Fn+F22", "Enabled": true, "BlockOriginal": true,
       "Trigger": { "Kind": "Key", "Vk": 133, "Modifiers": 16, "Description": "Fn + F22" },
-      "Action": { "Type": "SendShortcut", "ShortcutVk": 125, "ShortcutMods": 0 } }
+      "Action": { "Type": "SendShortcut", "ShortcutVk": 125, "ShortcutMods": 0 } },
+    { "Name": "Left Shift", "Enabled": true, "BlockOriginal": true,
+      "Trigger": { "Kind": "Key", "Vk": 160, "Modifiers": 0, "Description": "Left Shift" },
+      "Action": { "Type": "SendShortcut", "ShortcutVk": 126, "ShortcutMods": 2 } }
   ]
 }
 "@
@@ -65,6 +69,8 @@ public static class BugTest {
     }
     public static void Tap(ushort vk) { Send(vk, false); Send(vk, true); }
     public static void Front(IntPtr h) { Send(0xE8, false); Send(0xE8, true); SetForegroundWindow(h); Pump(400); }
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
+    public static bool Down(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
     public static bool ScrollLockOn() { return (GetKeyState(0x91) & 1) != 0; }
 }
 "@
@@ -109,6 +115,14 @@ Stop-Process -Id $charmap.Id -ErrorAction SilentlyContinue
 [BugTest]::Tap(0x85); [BugTest]::Pump(500)
 $stuck = (Count '7Dv*') -gt 0
 "C  Fn released inside KeyLayer      : plain F22 afterwards ran the Fn+F22 shortcut = $stuck  => $(if (-not $stuck) { 'OK' } else { 'BUG' })"
+"   events: $([BugTest]::Seen -join ' ')"
+
+# ---- D
+[BugTest]::Seen.Clear()
+[BugTest]::Send(0xA0, $false); [BugTest]::Pump(400); [BugTest]::Send(0xA0, $true); [BugTest]::Pump(400)
+$ranD = Count '7Ev*'; $stuckD = [BugTest]::Down(0xA0)
+if ($stuckD) { [BugTest]::Send(0xA0, $true) }
+"D  Shortcut on Shift itself         : ran $ranD time(s), Shift stuck down afterwards = $stuckD  => $(if ($ranD -eq 1 -and -not $stuckD) { 'OK' } else { 'BUG' })"
 "   events: $([BugTest]::Seen -join ' ')"
 
 $form.Close()

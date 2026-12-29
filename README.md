@@ -129,7 +129,8 @@ KeyLayer sees every key you press, because that's how it works, so here's exactl
 - **Key presses aren't saved.** They're matched against your shortcuts and forgotten. The Test keys list is only
   filled while that page is open, is never written to disk, and is gone when you close the window.
 - The only files it writes are your settings (`%APPDATA%\KeyLayer\config.json`: shortcuts, keyboard names, app lists,
-  theme) and, if you ask for it, a diagnostics report listing your keyboards and HID devices.
+  theme, window position), a few backups of them in the same folder and, if you ask for it, a diagnostics report listing
+  your keyboards and HID devices.
 - It's open source, so you can check all of this in the code.
 
 ## Requirements

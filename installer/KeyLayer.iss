@@ -86,9 +86,15 @@ var
 // Only one KeyLayer can run at a time, and its file can't be replaced or removed while it runs.
 procedure CloseKeyLayer();
 var
-  ResultCode: Integer;
+  ResultCode, Tries: Integer;
 begin
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im KeyLayer.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  // Ending it takes a moment: go on once taskkill finds none left (128)
+  for Tries := 1 to 20 do
+  begin
+    if not Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im KeyLayer.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then Exit;
+    if ResultCode = 128 then Exit;
+    Sleep(200);
+  end;
 end;
 
 function ConfigPath(): String;
@@ -291,6 +297,13 @@ begin
     SaveStringToFile(Path, '{' + #13#10 + '  "Version": 1,' + #13#10 + '  "CustomFnVk": ' + IntToStr(Vk) + ',' + #13#10 +
                      '  "FnWelcomeDismissed": true' + #13#10 + '}', False);
   end;
+end;
+
+// Runs right before the files are copied: an update replaces the KeyLayer that's running.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  CloseKeyLayer();
+  Result := '';
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

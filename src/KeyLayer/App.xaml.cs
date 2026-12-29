@@ -38,9 +38,14 @@ internal partial class App : Application
         // driver into the process, which costs well over 100 MB of memory.
         RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
 
-        Config = store.Load();
+        if (!LoadConfig())
+        {
+            Shutdown(1);
+            return;
+        }
         KeyNames.CustomFnVk = Config.CustomFnVk;
         ApplyTheme(Config.Theme);
+        SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
 
         Engine = new InputEngine(SynchronizationContext.Current!);
         Engine.SetMappings(Config.Mappings);
@@ -80,8 +85,34 @@ internal partial class App : Application
         if (Engine.StartError is { } error)
             MessageBox.Show(error, "KeyLayer", MessageBoxButton.OK, MessageBoxImage.Warning);
 
+        if (store.Problem is { } problem)
+            MessageBox.Show(problem, "KeyLayer", MessageBoxButton.OK, MessageBoxImage.Warning);
+
         if (!StartHidden) ShowMain();
         else TrimMemorySoon();
+    }
+
+    /// <summary>
+    /// Loads the settings, asking to try again when the file can't be opened. Returns false to quit: running without
+    /// the user's shortcuts would save over them.
+    /// </summary>
+    bool LoadConfig()
+    {
+        while (true)
+        {
+            try
+            {
+                Config = store.Load();
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (MessageBox.Show($"KeyLayer can't open its settings. Another program may be using the file.\n\n{ex.Message}\n\n" +
+                                    "Click OK to try again, or Cancel to quit KeyLayer. Your shortcuts are left as they are.",
+                                    "KeyLayer", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK)
+                    return false;
+            }
+        }
     }
 
     void OnUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
@@ -90,12 +121,39 @@ internal partial class App : Application
         e.Handled = true;
     }
 
-    public void ApplyTheme(string theme) => ThemeMode = theme switch
+    public void ApplyTheme(string theme)
     {
-        "Light" => ThemeMode.Light,
-        "Dark" => ThemeMode.Dark,
-        _ => ThemeMode.System,
-    };
+        ThemeMode = theme switch
+        {
+            "Light" => ThemeMode.Light,
+            "Dark" => ThemeMode.Dark,
+            _ => ThemeMode.System,
+        };
+        FixLightGreys();
+    }
+
+    /// <summary>
+    /// The light theme's grey text is see-through black, which WPF draws much paler than it should be: about 2.3:1
+    /// against the background, where 4.5:1 is the least that's easy to read. Solid greys come out as they are.
+    /// </summary>
+    void FixLightGreys()
+    {
+        bool light = !SystemParameters.HighContrast
+                     && TryFindResource("TextFillColorPrimaryBrush") is SolidColorBrush { Color: { R: < 128, G: < 128, B: < 128 } };
+        SetGrey("TextFillColorSecondaryBrush", 0x5F);
+        SetGrey("TextFillColorTertiaryBrush", 0x6E);
+
+        void SetGrey(string key, byte grey)
+        {
+            if (!light) Resources.Remove(key);
+            else if (!Resources.Contains(key) || Resources[key] is not SolidColorBrush { Color: var now } || now != Color.FromRgb(grey, grey, grey))
+                Resources[key] = new SolidColorBrush(Color.FromRgb(grey, grey, grey));
+        }
+    }
+
+    // Windows switched between light and dark. WPF changes its theme for that too: look once it has.
+    void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e) =>
+        Dispatcher.BeginInvoke(FixLightGreys, DispatcherPriority.ContextIdle);
 
     public void SetPaused(bool paused)
     {
@@ -129,6 +187,7 @@ internal partial class App : Application
             };
         }
         window.Show();
+        FixLightGreys();
         // Ask Windows directly: a window started minimized (by whoever launched us) isn't reflected in WindowState.
         var handle = new WindowInteropHelper(window).Handle;
         if (window.WindowState == WindowState.Minimized || Native.IsIconic(handle))
@@ -163,6 +222,7 @@ internal partial class App : Application
     public void Quit()
     {
         Quitting = true;
+        SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         window?.Close();
         if (tray is not null)
         {

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -137,6 +138,9 @@ internal sealed class AppConfig
     /// <summary>"System", "Light" or "Dark".</summary>
     public string Theme { get; set; } = "System";
 
+    /// <summary>Where the window was when it was last closed.</summary>
+    public WindowPlace? Window { get; set; }
+
     /// <summary>Names the user gave keyboards, by keyboard ID.</summary>
     public Dictionary<string, string> KeyboardNames { get; set; } = [];
 
@@ -144,9 +148,17 @@ internal sealed class AppConfig
     public List<AppRef> ExcludedApps { get; set; } = [];
 }
 
-/// <summary>Loads and saves the config as JSON under %APPDATA%\KeyLayer.</summary>
+/// <summary>The main window's place in screen pixels (when it isn't maximized).</summary>
+internal sealed record WindowPlace(int Left, int Top, int Width, int Height, bool Maximized);
+
+/// <summary>
+/// Loads and saves the config as JSON under %APPDATA%\KeyLayer, with copies next to it in config-backups: the version
+/// before the last save, and one a day for the last week it changed.
+/// </summary>
 internal sealed class ConfigStore
 {
+    const int DailyBackups = 7;
+
     static readonly JsonSerializerOptions options = new()
     {
         WriteIndented = true,
@@ -158,26 +170,115 @@ internal sealed class ConfigStore
             ? custom
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "KeyLayer", "config.json");
 
+    string BackupFolder => Path.ChangeExtension(FilePath, null) + "-backups";
+
+    /// <summary>What to tell the user when the settings file was damaged, or null when all is well.</summary>
+    public string? Problem { get; private set; }
+
+    /// <summary>
+    /// Loads the settings. A damaged file is kept under another name and the newest good backup takes its place.
+    /// Throws when the file can't be opened at all: starting without the user's shortcuts would then save over them.
+    /// </summary>
     public AppConfig Load()
     {
-        try
-        {
-            if (!File.Exists(FilePath)) return new AppConfig();
-            return JsonSerializer.Deserialize<AppConfig>(File.ReadAllText(FilePath), options) ?? new AppConfig();
-        }
-        catch (Exception)
-        {
-            // Keep the unreadable file around instead of silently losing it.
-            try { File.Copy(FilePath, FilePath + ".unreadable", overwrite: true); } catch { }
-            return new AppConfig();
-        }
+        Problem = null;
+        if (!File.Exists(FilePath)) return new AppConfig();
+        if (Parse(ReadPatiently(FilePath)) is { } config) return config;
+
+        string kept = $"{FilePath}.{DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}.unreadable";
+        File.Copy(FilePath, kept, overwrite: true);
+        var (backup, date) = NewestBackup();
+        config = backup ?? new AppConfig();
+        Write(config);
+        Problem = (backup is null
+                      ? "KeyLayer couldn't read its settings file, and there's no backup of it yet, so it starts without shortcuts."
+                      : $"KeyLayer couldn't read its settings file, so it went back to the backup from {date:g}. Your last changes may be missing.")
+                  + $"\n\nThe damaged file was kept:\n{kept}";
+        return config;
     }
 
     public void Save(AppConfig config)
     {
+        BackUp();
+        Write(config);
+    }
+
+    /// <summary>Another program (a virus scanner, a backup) may have the file open for a moment.</summary>
+    static string ReadPatiently(string path)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try { return File.ReadAllText(path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < 10) { Thread.Sleep(100); }
+        }
+    }
+
+    /// <summary>The settings in this JSON, or null when it's damaged.</summary>
+    static AppConfig? Parse(string json)
+    {
+        try
+        {
+            var config = JsonSerializer.Deserialize<AppConfig>(json, options);
+            if (config is null) return null;
+            // "null" in the file gets past the types, but not past the code that uses these.
+            config.Mappings ??= [];
+            config.ExcludedApps ??= [];
+            config.KeyboardNames ??= [];
+            if (config.Mappings.Any(m => m?.Trigger is null || m.Action is null)) return null;
+            foreach (var m in config.Mappings) m.ExcludedApps ??= [];
+            return config;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Writes the file under another name first, so a crash or power cut can't leave half of it.</summary>
+    void Write(AppConfig config)
+    {
         Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
         string temp = FilePath + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(config, options));
+        using (var stream = File.Create(temp))
+        {
+            JsonSerializer.Serialize(stream, config, options);
+            stream.Flush(flushToDisk: true);
+        }
         File.Move(temp, FilePath, overwrite: true);
+    }
+
+    /// <summary>Copies the file as it is, before a save replaces it. Copies keep the date of the last change.</summary>
+    void BackUp()
+    {
+        try
+        {
+            if (!File.Exists(FilePath)) return;
+            Directory.CreateDirectory(BackupFolder);
+            string today = Path.Combine(BackupFolder, DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".json");
+            if (!File.Exists(today)) File.Copy(FilePath, today);
+            File.Copy(FilePath, Path.Combine(BackupFolder, "previous.json"), overwrite: true);
+            foreach (string old in Directory.GetFiles(BackupFolder, "????-??-??.json").OrderDescending().Skip(DailyBackups)) File.Delete(old);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Saving matters more than the backup.
+        }
+    }
+
+    (AppConfig? Config, DateTime Date) NewestBackup()
+    {
+        if (!Directory.Exists(BackupFolder)) return (null, default);
+        foreach (var file in new DirectoryInfo(BackupFolder).GetFiles("*.json").OrderByDescending(f => f.LastWriteTimeUtc))
+        {
+            try
+            {
+                if (Parse(File.ReadAllText(file.FullName)) is { } config) return (config, file.LastWriteTime);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Try the next one.
+            }
+        }
+        return (null, default);
     }
 }

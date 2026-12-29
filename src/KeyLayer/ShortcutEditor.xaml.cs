@@ -109,6 +109,7 @@ internal partial class ShortcutEditor : Window
             app.Engine.CancelCapture();
             capturing = false;
             ShowKey();
+            UpdateWarning(); // the key from before is still picked, and so is what saving it would replace
             return;
         }
 
@@ -124,8 +125,10 @@ internal partial class ShortcutEditor : Window
                 return;
             }
             ShowKey();
-            ShowWarning("Nothing arrived from the keyboard. If this Fn combination also shows nothing on the Test keys " +
-                        "page, the keyboard handles it internally and it can't be changed.");
+            UpdateWarning();
+            string nothing = "Nothing arrived from the keyboard. If this Fn combination also shows nothing on the Test keys " +
+                             "page, the keyboard handles it internally and it can't be changed.";
+            ShowWarning(WarningBar.Visibility == Visibility.Visible ? $"{nothing}\n\n{WarningText.Text}" : nothing);
         });
     }
 
